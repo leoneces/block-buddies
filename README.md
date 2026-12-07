@@ -53,6 +53,16 @@ The game isn't on any app store. You can install the APK in either of two ways:
 
 Crash information is written to a log **on the device only**; it is never uploaded. In the game, open **Options** and tap the version number 5 times to open the log viewer.
 
+## Built with AI
+
+This project was made with heavy use of AI. Almost all of the code, art, music, sound and
+documentation was written by **Claude** (Anthropic's AI model) working in **Claude Code**. The
+author directed the work: choosing the features and look, testing every build on real devices and
+deciding what to change. Commits written with Claude carry a `Co-Authored-By: Claude` line.
+
+[CLAUDE.md](CLAUDE.md) is the project's knowledge base for the AI: the product decisions,
+architecture, conventions and workflow it follows. It's also the best guide for people.
+
 ## For developers
 
 See [CLAUDE.md](CLAUDE.md) for the architecture, conventions and recipes.
