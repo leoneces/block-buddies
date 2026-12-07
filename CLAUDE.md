@@ -1,0 +1,226 @@
+# Block Buddies — project guide
+
+A kids' falling-block puzzle game for Android, built in Unity. Read this before changing anything.
+
+## Purpose and product decisions (owner's choices; don't change without asking)
+
+- The game follows **standard Tetris-style rules**, but it is named **"Block Buddies"**. Never use the "Tetris" name, its music (Korobeiniki) or its trade dress. All art and audio are original and generated in code.
+- It is for the owner's kids. Each kid has their **own Android tablet**, played mostly in landscape. It is also tested on Android phones (portrait and landscape).
+- **Android 14+** (minSdk 34). It is **sideloaded as an APK**, with **no Play Store, no ads, no analytics and no internet permission**.
+  - **Privacy is enforced at build time** by `Assets/Editor/AndroidPrivacy.cs` (strips INTERNET/network/AD_ID permissions; sets `allowBackup=false` + data-extraction rules so no Google backup or device transfer) and `AndroidBuild.Configure` (engine diagnostics and all Unity services off, internal install only). Analytics, web-request and video modules are removed from `Packages/manifest.json`: don't add them back. Check an APK with `aapt2 dump permissions`.
+  - The title screen shows the promise *"No ads, ever. This game never collects any data."* (`Menus.BuildTitle` footer, shown only on Title; the card keeps room for it through `FitInParent.ReserveBottom`). Keep it there.
+- **Scores:** each device keeps its own **top 10**. A new high score is celebrated, both live during play and on Game Over.
+- **Player name:** asked once at first start. It is used **only in friendly messages**, never stored with scores, and can be changed in Options.
+- **Controls:** big on-screen buttons. **Orientation:** auto (landscape and portrait layouts).
+- **Extras:** ghost piece, Hold, background music, celebration effects.
+- **Owner's look choices:** blocks have **living faces** (`enum Face` in SpriteFactory.cs: Smile, Blink, LookLeft, LookRight, Happy). **Pieces must NEVER look sad**: no frown or sad expression may be added, and game over makes every block grin (`BoardView.SetCelebrating`). Animation: random stacked blocks blink or glance (`BoardView.UpdateFaces`), the falling piece looks the way it moves, everyone grins on line clears / new best (`GameHud.Cheer`), and Hold/Next/title mascots use `FaceAnimator`. Board cells encode the face as `value + face * 1000`. The Next box shows **one** piece (`GameHud.NextShown`; `GameRules.NextPreviewCount` can stay 3). Best is a single small line ("BEST 12,345") under the score.
+- **Exiting:** the title screen has an **Exit** button (`IMenuActions.Quit`), because some Android phones ask for a second back swipe in full-screen apps ("swipe again to go back") and apps can't turn that off. Back on Title also quits. **Sound effects and music have separate on/off toggles.**
+- **Not implemented on purpose (possible future asks):** T-spin bonuses, back-to-back bonuses, combos, choosing a start level, a custom splash screen, haptics.
+
+## Tech stack and hard constraints
+
+- **Unity 6000.6.12f1**, created from the 2D URP template. The active build target is Android.
+- **Input System only** (`activeInputHandler: 1`). The legacy `UnityEngine.Input` class **throws at runtime**, so use `UnityEngine.InputSystem` (`Keyboard.current`, etc.).
+- **UI is uGUI with legacy `Text`** using the built-in `LegacyRuntime.ttf` font (`UiFactory.Font`). Don't use TextMeshPro: its font assets were never imported.
+- **Code-first: there are no prefabs, no hand-made scenes and no image or audio assets.**
+  - Everything is created at runtime by `GameBootstrap` through `[RuntimeInitializeOnLoadMethod(AfterSceneLoad)]`.
+  - `Assets/Scenes/SampleScene.unity` (camera plus a 2D light) is the only scene in the build. Its contents don't matter.
+  - **Keep it this way.** A new visual or sound means code in `SpriteFactory` or `SoundBank`, not an asset file.
+- **Assemblies:**
+  - `Assets/Scripts/BlockBuddies.asmdef` (runtime) references `Unity.InputSystem` and `UnityEngine.UI`.
+  - `Assets/Tests/EditMode/BlockBuddies.Tests.asmdef` (EditMode tests).
+  - `Assets/Editor/AndroidBuild.cs` compiles into the default `Assembly-CSharp-Editor`.
+- **Unity 6.6 name clash:** `UnityEngine.UI.SafeArea` exists, so our component is called `SafeAreaFitter`. Watch for clashes when naming new UI classes.
+
+## Folder map
+
+```
+Assets/Scripts/
+  Core/      Pure C# game rules. No UnityEngine use, so it is unit-testable outside Unity.
+    Tetromino.cs      7 shapes, rotation (pure box rotation), wall-kick tables (SRS)
+    Board.cs          10 x 24 grid (20 visible + 4 hidden rows), Fits/Place/FindFullRows/RemoveRows
+    BagRandomizer.cs  7-bag randomizer, seedable, Peek(i) for the Next queue
+    Scoring.cs        line points x level, drop points, level every 10 lines, gravity curve
+    GameRules.cs      one game: spawn, gravity, lock delay, hold, line-clear delay, events
+  Data/
+    Settings.cs       PlayerPrefs: bb.sfx, bb.music, bb.name; Settings.Changed event
+    HighScoreStore.cs top 10, JSON at persistentDataPath/scores.json (atomic tmp+move write)
+    CrashLog.cs       on-device diagnostic log (see Diagnostics)
+  Audio/
+    Synth.cs          oscillators + envelopes → float[] → AudioClip (22050 Hz mono)
+    SoundBank.cs      enum Sfx + every sound effect, built once at startup
+    MusicComposer.cs  original 16-bar loop in text notation (melody, bass roots, drums)
+    AudioManager.cs   singleton; Play(Sfx), music on/off from Settings, tempo per level, ducking
+  Game/
+    GameBootstrap.cs  builds camera, EventSystem, Canvas, background, HUD, effects, menus, audio
+    GameController.cs app state machine, input (DAS/ARR), rule events → sound/FX, high-score flow
+    BoardView.cs      200 UI Images = playfield; diff-cached rendering; clear anim; shake
+    PiecePreview.cs   one piece centered in a rect (Hold / Next)
+    ControlButton.cs  round touch button: ConsumePress() + IsHeld, multi-touch safe
+    SpriteFactory.cs  ALL sprites generated: candy blocks with faces, ghost, panels, icons, gradient
+    Effects.cs        Effects (confetti, pop-up words, flash) + Background (gradient, floaters)
+  UI/
+    UiFactory.cs      Palette, uGUI builders (Rect/Image/Panel/Text/MenuButton), PressBounce,
+                      SafeAreaFitter, FitInParent
+    GameHud.cs        in-game layout (landscape/portrait), stats, Hold/Next panels, TapTarget
+    Menus.cs          all menu cards: Name, Title, Pause, Options, GameOver, HighScores, Diagnostics
+Assets/Editor/AndroidBuild.cs   menu "Block Buddies/…": configure settings, build APK
+Assets/Editor/IconGenerator.cs  draws + installs the Android adaptive icon (menu: Generate / Preview App Icon)
+Assets/Art/                     generated icon PNGs (IconBackground, IconForeground, AppIcon); don't hand-edit
+Assets/Tests/EditMode/CoreTests.cs  NUnit tests (rules + high-score store)
+Tools/dev.py                    compile check + core tests without the Unity Editor
+```
+
+## Runtime object tree (built by GameBootstrap)
+
+```
+Block Buddies (DontDestroyOnLoad)  GameBootstrap, AudioManager, GameController
+└─ Canvas  (Screen Space Overlay, CanvasScaler 1080x1080 ref)
+   ├─ Background          gradient + floating bubbles/blocks (full screen, behind safe area)
+   └─ SafeArea            SafeAreaFitter keeps it inside Screen.safeArea
+      ├─ GameHud          hidden on Title/Name; board, panels, ControlButtons
+      ├─ Menus            dimmer + one card per MenuId (only the current one active)
+      └─ Effects          last sibling → confetti/popups/flash above everything
+EventSystem               InputSystemUIInputModule.AssignDefaultActions()
+```
+
+## Key conventions and tricks
+
+### Coordinates (the easiest thing to get wrong)
+- **Shape cells** (`Tetromino.GetCells`) sit inside an NxN box with **y pointing DOWN** (row 0 is the top), the way shapes are usually drawn. A clockwise rotation is `(x, y) → (N-1-y, x)`.
+- **The board has y pointing UP**: y = 0 is the bottom row, and rows 20–23 are hidden.
+- **Piece position** `(X, Y)` is the box's **top-left corner** in board coordinates, so a cell's board position is `(X + cx, Y - cy)`.
+- **Kick offsets** use y UP and are added directly: `X + k.X, Y + k.Y`.
+- **Spawn:** the piece's highest cell lands on row 19 (`GameRules.SpawnTopRow`), at x = 3 (x = 4 for O). If it doesn't fit there, the game tries one row higher, then declares game over.
+- **Game over also happens** when a piece locks entirely inside the hidden rows ("lock out").
+
+### Game rules timing (`GameRules`)
+- Lock delay is 0.5 s, with up to 15 resets from moves or rotations. Reaching a new lowest row resets the counter.
+- **Soft drop is deliberately much slower than the standard 20×.** The owner asked twice for it to be slower: now `SoftDropSpeed = 7` with at least 0.07 s per row (about 7 rows/s at level 1). It scores 1 point per row. Hard drop scores 2 points per row.
+- **Line clear:**
+  1. Full rows are scored immediately: the `LinesCleared` event fires and `ClearingRows` is filled.
+  2. Rows stay on the board for `LineClearDelay` (0.65 s, lengthened at the owner's request so the animation is enjoyable) so `BoardView` can animate them.
+  3. The rows are removed and the next piece spawns.
+- Tests set `LineClearDelay = 0`.
+- **Events:** `LinesCleared(n, points)`, `LevelChanged`, `HardDropped(rows)`, `Locked`, `Held`, `Spawned`, `GameOver`. The `GameController` reacts to these with sound and effects. **Keep `Core` free of Unity.**
+
+### Rendering
+- **Everything is UI `Image`s**, including the board. There are no SpriteRenderers or particle systems: confetti is pooled Images moved in `Effects.Update`.
+- **BoardView:**
+  - It has its own nested `Canvas`, so per-frame cell changes don't rebuild the whole UI.
+  - It encodes each cell as an int (0 = empty, 1–7 = locked, 100+t = ghost, 200+t = active piece) and only touches Images whose value changed.
+  - Rows that are clearing are animated directly; afterwards their cache is reset to -1 so they get redrawn.
+- **SpriteFactory:**
+  - Sprites are made from `Texture2D`s through SDF and shape functions with 4×4 supersampling, and cached by key.
+  - Textures are made non-readable after `Apply` (to save memory) unless `readable: true`. `AndroidBuild` relies on that flag when it draws the app icon.
+  - Piece colors live in `SpriteFactory.PieceColors`; UI colors live in `Palette` (UiFactory.cs).
+  - Icons are white and tinted with `Image.color`.
+- **Rounded panels** are 9-sliced (`SpriteFactory.RoundedRect`). Change the corner size with `UiFactory.Panel(..., cornerScale)`, which sets `pixelsPerUnitMultiplier`.
+
+### Layout
+- **The short side of the screen is always 1080 UI units.** `GameBootstrap.UpdateScalerMatch` switches `matchWidthOrHeight` between 1 (landscape) and 0 (portrait) every frame. Design sizes with this in mind.
+- **GameHud** uses **absolute layout**: children are anchored at the bottom-left with a centered pivot and placed with `UiFactory.Place(rt, cx, cy, w, h)`.
+  - `LateUpdate` re-lays-out when the safe-area size changes.
+  - **Landscape:** the board is centered, with Hold and stats on the left, Pause and Next on the right, and button clusters in the bottom corners.
+  - **Portrait:** a top strip holds [Pause][Hold][Stats][Next], the board is in the middle, and the clusters are at the bottom.
+  - The cell size is derived from the available space.
+- **Button clusters** (`PlaceCluster`) are triangles: left ←, middle ↓ (lower), right →. The right cluster is ↺ / hard drop / ↻, with ↻ slightly bigger.
+- **Soft drop vs hard drop:** in the owner's first device test, these two looked like duplicates, so they were made clearly different.
+  - Soft drop is a round green button with a **"FAST"** caption.
+  - Hard drop is a **rounded-square** purple button with a **"DROP"** caption.
+  - Captions come from `ControlButton.Create(..., caption, square)`, sit under the button and use a best-fit font size. `CaptionSpace(btn)` lifts the clusters so the captions stay on screen.
+- **Safe area vs full screen:** everything gameplay-related lives under `SafeArea`, so it stays clear of camera holes. Anything that should cover the *whole* screen while living under it gets the `FillScreen` component (UiFactory.cs), like the menu dimmer. The owner noticed the pause dimmer stopping at the camera hole. The Effects layer stays in the safe area so pop-up words line up with the board. Its flash image has `FillScreen`, and full-screen confetti showers use the `ScreenRect` of a hidden `FillScreen` child, so they span the real screen edges.
+- **Menus** are cards with `VerticalLayoutGroup` + `ContentSizeFitter`, and children sized by `LayoutElement` heights. `FitInParent` shrinks a card that is too tall (landscape phones).
+
+### App flow (`GameController`)
+- **States:** `Menu → Playing ⇄ Paused → Ending (1.3 s board shake) → GameOver`.
+- **MenuIds:** Name, Title, Pause, Options, GameOver, HighScores, Diagnostics.
+- **Menus call back** through the `IMenuActions` interface, which `GameController` implements.
+- **Options and High Scores** remember where they were opened from (`backTarget`) and dim the game when it is behind them (`SetDimBehind`).
+- **Android Back** arrives as `Keyboard.escapeKey`:
+  - `Menus.HandleBack()` gets it first (Diagnostics → Options).
+  - Otherwise: Playing → Pause, Pause → resume, sub-menu → back, GameOver → Title. Title quits the app right away (`Application.Quit`; owner's choice).
+- **Auto-pause** happens on `OnApplicationPause(true)` or a focus loss. The screen is kept awake only while Playing.
+- **Input:**
+  - Each `ControlButton` counts presses (`ConsumePress()`) and tracks `IsHeld`.
+  - Left/right repeat after 0.17 s (DAS), then every 0.05 s (ARR); the last direction pressed wins.
+  - Soft drop is active while ↓ is held. The Hold box is tappable (`TapTarget`).
+  - **Keyboard in the Editor:** arrows/WASD move, Up/X/W rotate clockwise, Z/Q rotate counter-clockwise, Space hard drops, C/Shift holds, P/Esc pauses.
+- **High scores:**
+  - `bestAtStart` is taken when a game starts.
+  - The in-game "NEW BEST!" (gold pulsing score, badge, jingle) appears only if `bestAtStart > 0`, so the very first game doesn't trigger it.
+  - On Game Over, `store.Submit` returns a 0-based rank. A tie is placed *below* the existing equal score.
+  - Rank 0 with a score above `bestAtStart` → "NEW HIGH SCORE" with fanfare and confetti. Ranks 1–9 → "You're #N". Otherwise → an encouraging message.
+  - The new row is highlighted in High Scores through `menus.SetHighlightRank`.
+
+### Audio
+- **Everything is synthesized at startup** (`SoundBank.Build`, `MusicComposer.Build`). The music loop is about 30 s long and takes a moment to render.
+- **Music notation** is `"Note:eighths"`, e.g. `"C6:2"`, or `"R:1"` for a rest. **Each bar must add up to 8 eighths.** Bass roots are listed one per bar.
+- `AudioManager.Play` checks `Settings.SoundEffects` on every call. Music starts and stops on `Settings.Changed`. Tempo rises 2% per level (capped at +20%). The music is ducked while paused or on Game Over.
+
+## Diagnostics (on-device logging)
+- **`CrashLog`** starts at `BeforeSceneLoad`, hooks `Application.logMessageReceivedThreaded` and writes `persistentDataPath/logs/session-*.txt`.
+  - On device that is `/storage/emulated/0/Android/data/com.home.blockbuddies/files/logs/`.
+  - Each file starts with a device-info header. Every error or exception is written with its stack trace and the last 200 log lines.
+  - Repeated errors are counted rather than rewritten. At most 50 detailed errors are written per session. The last 5 sessions are kept.
+- **Breadcrumbs:** `Debug.Log("[BB] …")` lines (game started, paused, level) and `CrashLog.Note(...)` (game-over summary). Add one at any new important moment.
+- **Hidden Diagnostics screen:** tap "Version x.y.z" at the bottom of Options 5 times. It browses sessions, has a "Test error" button and a "Clear old logs" button.
+- **Native crashes** can't be caught by scripts. Read them with `adb logcat -b crash` and decode them with the build's `.symbols.zip`.
+
+## Build, install, test
+
+- **Unity menu:**
+  - **Block Buddies → Configure Android Settings**: sets name, package id `com.home.blockbuddies`, version, minSdk 34, IL2CPP, ARM64, auto-rotation, no internet permission, crash-report API off, stack traces with file and line numbers, symbols zip, and the generated app icon (it calls `IconGenerator.GenerateAndApply`).
+  - **Build APK** → `Builds/BlockBuddies.apk`.
+  - **Build APK (Development)** → `Builds/BlockBuddies-dev.apk`.
+- **Command line** (Unity must be **closed**):
+  `"C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity.exe" -batchmode -quit -projectPath . -buildTarget Android -executeMethod AndroidBuild.BuildApk -logFile -`
+- **To release a new version,** bump `Version` and **`VersionCode`** in `AndroidBuild.cs`. Installing over an existing copy also needs the same signing key: currently the Unity debug keystore of the building PC.
+- **Build outputs:**
+  - `Builds/` is git-ignored. Keep each APK together with its `*.symbols.zip`.
+  - `BlockBuddies_BackUpThisFolder_ButDontShipItWithYourGame/` holds IL2CPP's generated C++ and symbols. It is fine to ignore or delete.
+- **adb** isn't on PATH. It ships with Unity at `C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe`. Example: `adb install -r Builds/BlockBuddies.apk` and `adb logcat -s Unity`.
+- **Tests:**
+  - In Unity: Window → General → Test Runner → EditMode.
+  - Without Unity: `python Tools/dev.py test`. This runs the Core tests. The HighScoreStore tests need Unity's `JsonUtility`, so they only run in Unity.
+
+## Working on this project with Claude (workflow notes)
+
+- **The best way to work with the open Editor is the Unity CLI** (`unity`, on PATH) plus the `com.unity.pipeline` package, which is installed. Always pass `--project-path` with this project's folder (or run `unity` from inside it).
+  - Recompile: `unity command script recompile`, then poll `script recompile_status` until it's `completed`.
+  - Run all Unity tests (25, including HighScoreStore): `unity command test run --mode editor --filter-type assembly --filter BlockBuddies.Tests`.
+  - Check for errors: `unity command console status` (`consoleErrors` must be 0).
+  - See the game:
+    1. `unity command editor.playmode start`
+    2. Start a game without touching the name or PlayerPrefs: `unity command script eval "UnityEngine.Object.FindAnyObjectByType<BlockBuddies.Game.GameController>().Play(); return 1;"`
+    3. `unity command capture game_view --output-path <png>` (includes the overlay UI)
+    4. `editor.playmode stop`
+  - The Game view is 1280×720 landscape. There's no CLI command to change it to portrait, so ask the owner to check portrait.
+- **Without the CLI:** while the Editor is open, batchmode builds and tests fail ("project already open"). Ask the owner to close Unity, or have them use the Unity menu.
+- **Checking that code compiles without the Editor:** run `python Tools/dev.py compile`.
+  - It builds a copy of Unity's generated `BlockBuddies.csproj` (git-ignored, so it must exist) with all of `Assets/Scripts`, `Assets/Editor` and `Assets/Tests`, using `dotnet`.
+  - Run it after every change. It catches API mistakes, which are common: enum names change between Unity versions. For example, it's `Il2CppStacktraceInformation.MethodFileLineNumber`, and `PlayerSettings.useAnimatedAutorotation` / `Android.startInFullscreen` are obsolete.
+- **Unity's console output** is in `Logs/Editor.log` in the project. Unity only recompiles when its window has focus.
+- **The visuals can't be seen from the CLI.** After UI or layout changes, ask the owner to press Play and check the Game view at a landscape size (e.g. 1920×1200) and a portrait size (e.g. 1080×2400).
+- **Debug.Log** in new code: use the `[BB]` prefix so the lines are easy to find in logcat and in the CrashLog breadcrumbs.
+
+## Recipes
+
+- **New sound effect:** add a value to `enum Sfx`, synthesize it in `SoundBank.Build` with `Tone`/`Note`, and call `AudioManager.Instance?.Play(Sfx.X)`.
+- **New setting:** add a property in `Settings` (raising `Changed`), add a button in `Menus.BuildOptions`, and update its label and color in `RefreshOptions`.
+- **New menu screen:**
+  1. Add a `MenuId` value.
+  2. Write `BuildX()` with `Card(...)` and call it from `Build()`.
+  3. Refresh it in the `Show()` switch.
+  4. Wire navigation through `IMenuActions` / `GameController`.
+  5. Handle Back in `GameController.HandleBack`.
+- **Change colors or style:** piece colors are in `SpriteFactory.PieceColors`, UI colors in `Palette`, block look in `SpriteFactory.MakeBlockTexture`, and the background gradient in `Background.Create` (the same color is in the camera and splash settings).
+- **Change difficulty:** `Scoring.SecondsPerRow` (gravity), `GameRules.LockDelay` / `LineClearDelay`, and `GameController.Das` / `Arr`.
+- **Button sizes:** `btn` in `GameHud.LayoutLandscape` / `LayoutPortrait`. The clamps are in UI units, where the short screen side is 1080.
+- **App icon:** edit `IconGenerator.Foreground` / `Background`.
+  - It's an **adaptive icon**: two 432 px layers. Launchers show only the middle 288 px and may cut it to a circle, so keep the content within about 144 px of the center.
+  - Unity 6.6 only supports `AndroidPlatformIconKind.Adaptive`; Round and Legacy are obsolete and are compile errors.
+  - **Preview before applying:** `unity command script eval "IconGenerator.RenderPreview(@\"<png>\"); return 1;"` draws a sheet with circle, squircle and rounded-square shapes, plus a phone-size copy, on dark and light backgrounds.
+  - **Apply** with `IconGenerator.GenerateAndApply()` or the menu.
+  - Launchers cache icons. If a phone still shows the old one after an update, uninstall and reinstall the app (this erases scores) or restart the launcher.
+- **Rename the app or change the package id:** the constants at the top of `AndroidBuild.cs`. A new package id installs as a separate app, so the old scores won't carry over.
