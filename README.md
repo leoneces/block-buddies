@@ -1,26 +1,57 @@
 # Block Buddies
 
-A colorful falling-block puzzle game for kids, made in Unity 6 for Android 14 and newer. It has no ads, needs no internet, and is installed directly from an APK.
+**A cheerful falling-block puzzle game for kids. Free forever, with no ads and no tracking.**
 
-- Standard falling-block rules, with ghost piece, Hold and 3 Next pieces
-- Big touch buttons, and layouts for landscape (tablet) and portrait (phone)
-- Top 10 scores on each device, with celebrations for a new best
-- Sound effects and music, each with its own on/off switch
+Block Buddies is a colorful take on the classic falling-block puzzle, made in Unity 6 for Android 14 and newer. It was built for a family's own kids, to give them a game that respects them: just playing, with no ads, no purchases and nobody watching.
+
+The blocks are little buddies with faces. They blink, glance around and grin when you clear a line. They're never sad: even when the game ends, they cheer.
+
+## Our promise
+
+This game is, and must always stay:
+
+- **Free.** No price, no in-app purchases, no premium version, no "coins".
+- **Ad-free.** No ads of any kind: no banners, no videos, no "watch an ad to continue".
+- **Tracking-free.** No analytics, no advertising IDs and no data collection. The app doesn't even ask for internet access, so it can't send anything anywhere.
+- **Private.** Scores and the player's name stay on the device. They are left out of cloud backups and device-to-device transfers.
+
+The game shows this promise on its title screen: *"No ads, ever. This game never collects any data."*
+
+These promises are enforced by the build itself, not only by good intentions:
+
+- `Assets/Editor/AndroidPrivacy.cs` removes the internet, network and advertising-ID permissions from every APK. It also turns off backups and forces the app onto internal storage only.
+- `Assets/Editor/AndroidBuild.cs` turns off Unity's engine diagnostics and every Unity cloud service: analytics, ads, purchasing, crash reporting and performance reporting.
+- Unity's analytics, web-request and video modules are removed from the project.
+
+You can check any APK yourself with `aapt2 dump permissions BlockBuddies.apk`: it lists no internet permission.
+
+**Contributions must keep these promises.** Please don't add ad SDKs, analytics, tracking, in-app purchases, account sign-ins or network features.
+
+## Features
+
+- Standard falling-block rules: rotation with wall kicks, a fair 7-piece bag, ghost piece, Hold and a Next preview.
+- Big touch buttons made for small hands, with layouts for landscape (tablet) and portrait (phone).
+- Animated block faces that are always happy.
+- Celebrations: confetti, pop-up words and cheering blocks for line clears and new best scores.
+- Top 10 scores on each device.
+- Original music and sound effects, all generated in code, each with its own on/off switch.
+- Battery-friendly: 30 fps in menus, 60 fps only while playing.
+- Everything (art, sound and music) is created in code: there are no image or audio files to license.
 
 ## Build
 
-In Unity, use **Block Buddies → Build APK**. The APK is written to `Builds/BlockBuddies.apk`, together with a `.symbols.zip` you should keep with it.
+In Unity 6, use **Block Buddies → Build APK**. The APK is written to `Builds/BlockBuddies.apk`, together with a `.symbols.zip` you should keep with it for reading crash reports.
 
 ## Install
 
-You can install the APK in either of two ways:
+The game isn't on any app store. You can install the APK in either of two ways:
 
 - **Copy the file:** put the APK on the device and open it. Allow "Install unknown apps" when asked.
 - **Use adb:** run `adb install -r Builds/BlockBuddies.apk`. Unity ships `adb` in `Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\`.
 
 ## Diagnostics
 
-In the game, open **Options** and tap the version number 5 times. This opens the log viewer.
+Crash information is written to a log **on the device only**; it is never uploaded. In the game, open **Options** and tap the version number 5 times to open the log viewer.
 
 ## For developers
 

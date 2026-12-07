@@ -6,6 +6,7 @@ A kids' falling-block puzzle game for Android, built in Unity. Read this before 
 
 - The game follows **standard Tetris-style rules**, but it is named **"Block Buddies"**. Never use the "Tetris" name, its music (Korobeiniki) or its trade dress. All art and audio are original and generated in code.
 - It is for the owner's kids. Each kid has their **own Android tablet**, played mostly in landscape. It is also tested on Android phones (portrait and landscape).
+- **The game must stay free forever, with no ads and no tracking**: no in-app purchases, ad SDKs, analytics, sign-ins or network features. README.md states this promise publicly; keep the two in step.
 - **Android 14+** (minSdk 34). It is **sideloaded as an APK**, with **no Play Store, no ads, no analytics and no internet permission**.
   - **Privacy is enforced at build time** by `Assets/Editor/AndroidPrivacy.cs` (strips INTERNET/network/AD_ID permissions; sets `allowBackup=false` + data-extraction rules so no Google backup or device transfer) and `AndroidBuild.Configure` (engine diagnostics and all Unity services off, internal install only). Analytics, web-request and video modules are removed from `Packages/manifest.json`: don't add them back. Check an APK with `aapt2 dump permissions`.
   - The title screen shows the promise *"No ads, ever. This game never collects any data."* (`Menus.BuildTitle` footer, shown only on Title; the card keeps room for it through `FitInParent.ReserveBottom`). Keep it there.
