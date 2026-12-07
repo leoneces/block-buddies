@@ -58,3 +58,22 @@ Crash information is written to a log **on the device only**; it is never upload
 See [CLAUDE.md](CLAUDE.md) for the architecture, conventions and recipes.
 
 `python Tools/dev.py compile` checks that the code compiles, and `python Tools/dev.py test` runs the rule tests. Neither needs the Unity Editor.
+
+## License
+
+Copyright (C) 2026 Leone Cesca
+
+Block Buddies is free software: you can redistribute it and/or modify it under the terms of the
+**GNU General Public License, version 3** (or, at your option, any later version), as published by
+the Free Software Foundation. See [LICENSE](LICENSE) for the full text.
+
+In short: anyone may use, study, share and change this game. But if you share a modified version,
+you must share its complete source code under the same license, so any ads or tracking added to a
+copy would be in plain sight. The license doesn't forbid ads or tracking; the promise above is the
+author's commitment for this project, and contributions must keep it.
+
+**Additional permission (GPL-3.0 section 7):** this game is built with the Unity engine, which is
+not free software. As a special exception, the copyright holder gives you permission to combine
+Block Buddies with the Unity engine and runtime libraries, and to distribute the resulting builds,
+without the Unity components being covered by the GPL. All other parts must still follow the GPL.
+
