@@ -25,10 +25,10 @@ namespace BlockBuddies.Game
             new Color32(0x6B, 0xE0, 0x6B, 0xFF), // Z  lime
             new Color32(0xFF, 0xD8, 0x3B, 0xFF), // J  sunny yellow
             new Color32(0x4A, 0x82, 0xFF, 0xFF), // L  blueberry
-            new Color32(0x2E, 0xE6, 0xC0, 0xFF), // Mini    mint
+            new Color32(0xE0, 0xB8, 0xFF, 0xFF), // Mini    lilac
             new Color32(0xFF, 0x7E, 0xD0, 0xFF), // Corner  bubblegum
             new Color32(0xD9, 0xA0, 0x66, 0xFF), // Cup     caramel
-            new Color32(0xE0, 0xB8, 0xFF, 0xFF), // Star    lilac
+            new Color32(0x2E, 0xE6, 0xC0, 0xFF), // Star    mint (stands out on the purple app icon)
         };
 
         public static Color PieceColor(PieceType t) => PieceColors[(int)t];
@@ -99,9 +99,10 @@ namespace BlockBuddies.Game
 
         public static Sprite PlainBlock(Color c) => Cached("plain" + ColorUtility.ToHtmlStringRGBA(c), () => MakeBlockTexture(c, Face.None));
 
-        public static Texture2D BlockTexture(PieceType t, int size = 64, bool face = true)
+        /// <summary>Readable block texture for the app icon (join: Board.Up/Right/Down/Left bits).</summary>
+        public static Texture2D BlockTexture(PieceType t, int size = 64, bool face = true, int join = 0)
         {
-            var s = MakeBlockTexture(PieceColor(t), face ? Face.Smile : Face.None, size, true);
+            var s = MakeBlockTexture(PieceColor(t), face ? Face.Smile : Face.None, size, true, join);
             return s.texture;
         }
 

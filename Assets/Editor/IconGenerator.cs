@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using BlockBuddies.Core;
 using BlockBuddies.Game;
@@ -22,7 +23,7 @@ public static class IconGenerator
 {
     const int Size = 432;            // adaptive layer size (108dp at xxxhdpi)
     const int VisibleSize = 288;     // the 72dp a launcher actually shows
-    const int Cell = 54;             // block size in the foreground (stack = 3 cells, inside the safe zone)
+    const int Cell = 42;             // block size in the foreground (Cup + falling Star = 5 cells tall, inside the safe zone)
 
     public const string BackgroundPath = "Assets/Art/IconBackground.png";
     public const string ForegroundPath = "Assets/Art/IconForeground.png";
@@ -125,23 +126,29 @@ public static class IconGenerator
     }
 
     /// <summary>
-    /// A blue J lying at the bottom, a yellow O sitting on it, and an orange buddy still falling
-    /// into the last gap (with motion streaks): it reads as "block puzzle" even at small size.
+    /// A caramel Cup buddy at the bottom and a lilac Star buddy falling into its gap (with motion
+    /// streaks). Each piece is one joined-up buddy with a single face, like in the game, and both
+    /// are Block Buddies' own shapes. Reads as "block puzzle" even at small size.
     /// </summary>
     static Texture2D Foreground()
     {
         var px = new Color[Size * Size];
-        float gridW = Cell * 3;
+        const int lift = 16;
+        float gridW = Cell * 3, gridH = Cell * 5 + lift; // Cup: rows 0-1, Star: rows 2-4 (lifted)
         int ox = Mathf.RoundToInt(Size / 2f - gridW / 2f);
-        int oy = Mathf.RoundToInt(Size / 2f - gridW / 2f) - 12; // a little low: room for the falling block
-        int lift = 16;
+        int oy = Mathf.RoundToInt(Size / 2f - (gridH + 30) / 2f); // + room for the streaks above
 
-        var blocks = new (PieceType type, int cx, int cy, int dy)[]
+        var cup = new List<BlockBuddies.Core.Cell> { new BlockBuddies.Core.Cell(0, 0), new BlockBuddies.Core.Cell(1, 0), new BlockBuddies.Core.Cell(2, 0), new BlockBuddies.Core.Cell(0, 1), new BlockBuddies.Core.Cell(2, 1) };
+        var star = new List<BlockBuddies.Core.Cell> { new BlockBuddies.Core.Cell(1, 2), new BlockBuddies.Core.Cell(0, 3), new BlockBuddies.Core.Cell(1, 3), new BlockBuddies.Core.Cell(2, 3), new BlockBuddies.Core.Cell(1, 4) };
+        var blocks = new List<(PieceType type, int cx, int cy, int dy, int join, bool face)>();
+        void AddPiece(PieceType t, List<BlockBuddies.Core.Cell> cells, int dy)
         {
-            (PieceType.J, 0, 0, 0), (PieceType.J, 1, 0, 0), (PieceType.J, 2, 0, 0), (PieceType.J, 0, 1, 0),
-            (PieceType.O, 1, 1, 0), (PieceType.O, 2, 1, 0), (PieceType.O, 1, 2, 0), (PieceType.O, 2, 2, 0),
-            (PieceType.L, 0, 2, lift),
-        };
+            int faceAt = Board.FaceIndex(cells);
+            for (int i = 0; i < cells.Count; i++)
+                blocks.Add((t, cells[i].X, cells[i].Y, dy, Board.JoinMask(cells, i), i == faceAt));
+        }
+        AddPiece(PieceType.Cup, cup, 0);
+        AddPiece(PieceType.Star, star, lift);
 
         // Soft shadow under the whole stack.
         var shadow = new float[Size * Size];
@@ -153,14 +160,14 @@ public static class IconGenerator
             px[i] = new Color(0.18f, 0.08f, 0.35f, shadow[i] * 0.35f);
 
         // Motion streaks above the falling block.
-        int fx = ox + Cell / 2, fy = oy + 2 * Cell + lift + Cell;
+        int fx = ox + Cell + Cell / 2, fy = oy + 5 * Cell + lift; // above the Star's top arm
         Streak(px, fx - 14, fy + 8, 16);
         Streak(px, fx + 1, fy + 10, 24);
         Streak(px, fx + 16, fy + 8, 14);
 
         foreach (var b in blocks)
         {
-            var tex = SpriteFactory.BlockTexture(b.type, Cell);
+            var tex = SpriteFactory.BlockTexture(b.type, Cell, b.face, b.join);
             Blit(px, tex, ox + b.cx * Cell, oy + b.cy * Cell + b.dy);
             Object.DestroyImmediate(tex);
         }
