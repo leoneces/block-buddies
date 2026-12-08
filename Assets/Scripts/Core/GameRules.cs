@@ -273,7 +273,7 @@ namespace BlockBuddies.Core
 
             Current = type;
             Rotation = 0;
-            X = type == PieceType.O ? 4 : 3;
+            X = (Board.Width - Tetromino.BoxSize(type)) / 2; // centered on the 11-wide board
             Y = SpawnTopRow + minRow;
 
             if (!Board.Fits(type, 0, X, Y))

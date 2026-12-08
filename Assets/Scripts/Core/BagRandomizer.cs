@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace BlockBuddies.Core
 {
-    /// <summary>"7-bag": every group of 7 pieces contains each piece exactly once, in random order.</summary>
+    /// <summary>Bag randomizer: every group of <see cref="Tetromino.PieceCount"/> pieces contains each piece exactly once, in random order.</summary>
     public class BagRandomizer
     {
         readonly Random random;

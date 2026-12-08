@@ -219,7 +219,7 @@ namespace BlockBuddies.Game
             {
                 bool block = i % 3 == 0;
                 var img = UiFactory.Image("Floater", rt,
-                    block ? SpriteFactory.PlainBlock(SpriteFactory.PieceColors[i % 7]) : SpriteFactory.Circle(),
+                    block ? SpriteFactory.PlainBlock(SpriteFactory.PieceColors[i % SpriteFactory.PieceColors.Length]) : SpriteFactory.Circle(),
                     block ? new Color(1, 1, 1, 0.22f) : new Color(1, 1, 1, 0.13f));
                 var frt = img.rectTransform;
                 frt.anchorMin = frt.anchorMax = Vector2.zero;

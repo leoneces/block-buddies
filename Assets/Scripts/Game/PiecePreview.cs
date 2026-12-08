@@ -7,7 +7,7 @@ namespace BlockBuddies.Game
     /// <summary>Shows one piece (for Hold and Next) centered in its rect.</summary>
     public class PiecePreview : MonoBehaviour
     {
-        readonly Image[] blocks = new Image[4];
+        readonly Image[] blocks = new Image[Tetromino.MaxCells];
         FaceAnimator faces;
         PieceType? piece;
         bool dimmed;
@@ -16,7 +16,7 @@ namespace BlockBuddies.Game
         {
             var rt = UI.UiFactory.Rect("Preview", parent);
             var p = rt.gameObject.AddComponent<PiecePreview>();
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < Tetromino.MaxCells; i++)
             {
                 var img = UI.UiFactory.Image("b" + i, rt, null, Color.white);
                 img.rectTransform.anchorMin = img.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
@@ -58,11 +58,13 @@ namespace BlockBuddies.Game
                 minX = Mathf.Min(minX, c.X); maxX = Mathf.Max(maxX, c.X);
                 minY = Mathf.Min(minY, c.Y); maxY = Mathf.Max(maxY, c.Y);
             }
-            float size = Mathf.Min(rect.width / 4.3f, rect.height / 2.6f);
+            // Same block size for every piece, except tall ones (the 3-high Star) shrink to fit.
+            float size = Mathf.Min(rect.width / 4.3f, rect.height / (Mathf.Max(2, maxY - minY + 1) + 0.6f));
             float ox = (minX + maxX + 1) / 2f, oy = (minY + maxY + 1) / 2f;
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < blocks.Length; i++)
             {
                 var b = blocks[i];
+                if (i >= cellsDef.Length) { b.enabled = false; continue; }
                 var c = cellsDef[i];
                 b.enabled = true;
                 b.color = dimmed ? new Color(0.55f, 0.55f, 0.6f, 0.6f) : Color.white;

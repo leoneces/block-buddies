@@ -9,7 +9,7 @@ namespace BlockBuddies.Core
     /// </summary>
     public class Board
     {
-        public const int Width = 10;
+        public const int Width = 11; // one wider than the classic 10 (Block Buddies' own look)
         public const int VisibleHeight = 20;
         public const int Height = 24;
 

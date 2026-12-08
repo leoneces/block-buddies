@@ -156,13 +156,13 @@ namespace BlockBuddies.UI
             var row = UiFactory.Rect("Buddies", c);
             var rle = row.gameObject.AddComponent<LayoutElement>();
             rle.preferredHeight = 110;
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < Core.Tetromino.PieceCount; i++) // every buddy, classic and new
             {
                 var img = UiFactory.Image("Buddy", row, SpriteFactory.Buddy((Core.PieceType)i), Color.white);
                 var rt = img.rectTransform;
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(90, 90);
-                rt.anchoredPosition = new Vector2((i - 3) * 105, 0);
+                rt.sizeDelta = new Vector2(70, 70);
+                rt.anchoredPosition = new Vector2((i - (Core.Tetromino.PieceCount - 1) / 2f) * 80, 0);
                 var anim = img.gameObject.AddComponent<Game.FaceAnimator>();
                 anim.Targets = new[] { img };
                 anim.SetPiece((Core.PieceType)i);

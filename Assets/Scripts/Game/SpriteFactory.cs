@@ -16,13 +16,19 @@ namespace BlockBuddies.Game
     {
         public static readonly Color[] PieceColors =
         {
-            new Color32(0x3F, 0xD4, 0xFF, 0xFF), // I  sky blue
-            new Color32(0xFF, 0xD8, 0x3B, 0xFF), // O  sunny yellow
-            new Color32(0xB8, 0x6B, 0xFF, 0xFF), // T  grape
-            new Color32(0x6B, 0xE0, 0x6B, 0xFF), // S  lime
-            new Color32(0xFF, 0x5C, 0x7A, 0xFF), // Z  strawberry
-            new Color32(0x4A, 0x82, 0xFF, 0xFF), // J  blueberry
-            new Color32(0xFF, 0x9F, 0x3B, 0xFF), // L  orange
+            // Deliberately NOT the classic falling-block colors (cyan I, yellow O, purple T,
+            // green S, red Z, blue J, orange L): Block Buddies has its own look.
+            new Color32(0xFF, 0x5C, 0x7A, 0xFF), // I  strawberry
+            new Color32(0x3F, 0xD4, 0xFF, 0xFF), // O  sky blue
+            new Color32(0xFF, 0x9F, 0x3B, 0xFF), // T  orange
+            new Color32(0xB8, 0x6B, 0xFF, 0xFF), // S  grape
+            new Color32(0x6B, 0xE0, 0x6B, 0xFF), // Z  lime
+            new Color32(0xFF, 0xD8, 0x3B, 0xFF), // J  sunny yellow
+            new Color32(0x4A, 0x82, 0xFF, 0xFF), // L  blueberry
+            new Color32(0x2E, 0xE6, 0xC0, 0xFF), // Mini    mint
+            new Color32(0xFF, 0x7E, 0xD0, 0xFF), // Corner  bubblegum
+            new Color32(0xD9, 0xA0, 0x66, 0xFF), // Cup     caramel
+            new Color32(0xE0, 0xB8, 0xFF, 0xFF), // Star    lilac
         };
 
         public static Color PieceColor(PieceType t) => PieceColors[(int)t];
