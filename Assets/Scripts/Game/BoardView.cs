@@ -22,20 +22,34 @@ namespace BlockBuddies.Game
         float shakeAmount;
         Vector2 basePosition;
 
-        // Faces: every block smiles; random blocks blink or glance around, the falling piece looks
-        // where it moves, and everybody grins on line clears and at game over. Never sad.
+        // One buddy per piece: a piece's cells are drawn as one joined-up body with a single face
+        // (on the cell nearest its middle, Board.FaceIndex). If a line clear splits a piece, every
+        // leftover part gets its own face, so nobody is ever faceless. Faces smile; random buddies
+        // blink or glance around, the falling piece looks where it moves, and everybody grins on
+        // line clears and at game over. Never sad.
         readonly Face[,] cellFace = new Face[Board.Width, Board.VisibleHeight];
         readonly float[,] cellFaceUntil = new float[Board.Width, Board.VisibleHeight];
+        readonly bool[,] faceCell = new bool[Board.Width, Board.Height];   // wears its buddy's face
+        readonly int[,] boardSnap = new int[Board.Width, Board.Height];   // to notice board changes
+        readonly bool[,] visited = new bool[Board.Width, Board.Height];
+        readonly List<Cell> heads = new List<Cell>();                      // visible face cells
+        readonly List<Cell> group = new List<Cell>();
+        readonly List<Cell> stack = new List<Cell>();
+        bool groupsValid;
         float nextIdleFace, happyUntil;
         bool celebrating;
         Face activeFace = Face.Smile;
         float activeFaceUntil, activeNextBlink;
         int lastX, lastY;
-        const int FaceStep = 1000; // cell code = base value + face * FaceStep
-
+        // Display code per cell (only changed codes touch their Image):
+        // 0 = empty, 100 + type = ghost, BlockBase + type + join * 16 + face * 256 (+ ActiveFlag).
         const int Empty = 0;
         const int GhostBase = 100;
-        const int ActiveBase = 200;
+        const int BlockBase = 1000;
+        const int ActiveFlag = 1 << 16;
+
+        static int BlockCode(PieceType t, int join, Face face, bool active) =>
+            BlockBase + (int)t + join * 16 + (int)face * 256 + (active ? ActiveFlag : 0);
         public const float Pad = 12f;
 
         public static BoardView Create(Transform parent)
@@ -134,9 +148,10 @@ namespace BlockBuddies.Game
             // Idle life on the stack: a few random blocks blink or look around.
             if (now >= nextIdleFace)
             {
-                nextIdleFace = now + Random.Range(0.12f, 0.35f);
-                int x = Random.Range(0, Board.Width), y = Random.Range(0, Board.VisibleHeight);
-                if (rules.Board[x, y] != 0 && now >= cellFaceUntil[x, y])
+                nextIdleFace = now + Random.Range(0.25f, 0.6f);
+                var h = heads.Count > 0 ? heads[Random.Range(0, heads.Count)] : new Cell(-1, -1);
+                int x = h.X, y = h.Y;
+                if (x >= 0 && now >= cellFaceUntil[x, y])
                 {
                     float roll = Random.value;
                     if (roll < 0.65f) { cellFace[x, y] = Face.Blink; cellFaceUntil[x, y] = now + 0.14f; }
@@ -170,18 +185,17 @@ namespace BlockBuddies.Game
         {
             var b = rules.Board;
             float now = Time.unscaledTime;
+            UpdateGroups(b);
             UpdateFaces(rules, now);
             bool happy = celebrating || now < happyUntil;
             for (int y = 0; y < Board.VisibleHeight; y++)
             for (int x = 0; x < Board.Width; x++)
             {
                 int v = b[x, y];
-                if (v != Empty)
-                {
-                    var f = happy ? Face.Happy : now < cellFaceUntil[x, y] ? cellFace[x, y] : Face.Smile;
-                    v += (int)f * FaceStep;
-                }
-                desired[x, y] = v;
+                if (v == Empty) { desired[x, y] = Empty; continue; }
+                var f = !faceCell[x, y] ? Face.None
+                    : happy ? Face.Happy : now < cellFaceUntil[x, y] ? cellFace[x, y] : Face.Smile;
+                desired[x, y] = BlockCode(Board.TypeOf(v), b.JoinMask(x, y), f, false);
             }
 
             if (rules.HasPiece && !rules.IsGameOver)
@@ -194,9 +208,13 @@ namespace BlockBuddies.Game
 
                 var af = happy ? Face.Happy : now < activeFaceUntil ? activeFace : Face.Smile;
                 Board.GetPieceCells(rules.Current, rules.Rotation, rules.X, rules.Y, scratch);
-                foreach (var c in scratch)
+                int faceIdx = Board.FaceIndex(scratch);
+                for (int i = 0; i < scratch.Count; i++)
+                {
+                    var c = scratch[i];
                     if (c.Y >= 0 && c.Y < Board.VisibleHeight)
-                        desired[c.X, c.Y] = ActiveBase + (int)rules.Current + (int)af * FaceStep;
+                        desired[c.X, c.Y] = BlockCode(rules.Current, Board.JoinMask(scratch, i), i == faceIdx ? af : Face.None, true);
+                }
             }
 
             for (int y = 0; y < Board.VisibleHeight; y++)
@@ -212,30 +230,81 @@ namespace BlockBuddies.Game
 
         static void Apply(Image img, int code)
         {
-            var face = (Face)(code / FaceStep);
-            int v = code % FaceStep;
-            if (v == Empty)
+            if (code == Empty)
             {
                 img.sprite = SpriteFactory.EmptyCell();
                 img.color = new Color(1, 1, 1, 0.06f);
             }
-            else if (v >= ActiveBase)
-            {
-                img.sprite = SpriteFactory.Block((PieceType)(v - ActiveBase), face);
-                img.color = Color.white;
-            }
-            else if (v >= GhostBase)
+            else if (code < BlockBase)
             {
                 img.sprite = SpriteFactory.GhostBlock();
-                var c = SpriteFactory.PieceColor((PieceType)(v - GhostBase));
+                var c = SpriteFactory.PieceColor((PieceType)(code - GhostBase));
                 c.a = 0.55f;
                 img.color = c;
             }
             else
             {
-                img.sprite = SpriteFactory.Block((PieceType)(v - 1), face);
+                int v = (code & (ActiveFlag - 1)) - BlockBase;
+                var type = (PieceType)(v % 16);
+                int join = (v / 16) % 16;
+                var face = (Face)(v / 256);
+                img.sprite = SpriteFactory.Block(type, face, join);
                 img.color = Color.white;
             }
+        }
+
+        /// <summary>
+        /// Finds every buddy on the board (cells of one piece that touch) and picks the cell that
+        /// wears its face. Only runs when the board changed.
+        /// </summary>
+        void UpdateGroups(Board b)
+        {
+            bool changed = !groupsValid;
+            for (int y = 0; y < Board.Height && !changed; y++)
+            for (int x = 0; x < Board.Width; x++)
+                if (boardSnap[x, y] != b[x, y]) { changed = true; break; }
+            if (!changed) return;
+            groupsValid = true;
+
+            heads.Clear();
+            for (int y = 0; y < Board.Height; y++)
+            for (int x = 0; x < Board.Width; x++)
+            {
+                boardSnap[x, y] = b[x, y];
+                visited[x, y] = false;
+                faceCell[x, y] = false;
+            }
+
+            for (int y = 0; y < Board.Height; y++)
+            for (int x = 0; x < Board.Width; x++)
+            {
+                if (visited[x, y] || b[x, y] == Empty) continue;
+                group.Clear();
+                stack.Clear();
+                stack.Add(new Cell(x, y));
+                visited[x, y] = true;
+                while (stack.Count > 0)
+                {
+                    var c = stack[stack.Count - 1];
+                    stack.RemoveAt(stack.Count - 1);
+                    group.Add(c);
+                    int m = b.JoinMask(c.X, c.Y);
+                    if ((m & Board.Up) != 0) Visit(c.X, c.Y + 1);
+                    if ((m & Board.Right) != 0) Visit(c.X + 1, c.Y);
+                    if ((m & Board.Down) != 0) Visit(c.X, c.Y - 1);
+                    if ((m & Board.Left) != 0) Visit(c.X - 1, c.Y);
+                }
+                var h = group[Board.FaceIndex(group)];
+                faceCell[h.X, h.Y] = true;
+                if (h.Y < Board.VisibleHeight) heads.Add(h);
+            }
+        }
+
+        void Visit(int x, int y)
+        {
+            if (visited[x, y]) return;
+            visited[x, y] = true;
+            stack.Add(new Cell(x, y));
         }
 
         void AnimateClearingRows(GameRules rules)
@@ -254,7 +323,8 @@ namespace BlockBuddies.Game
                     for (int x = 0; x < Board.Width; x++)
                     {
                         // Cells pop outward from the middle of the row.
-                        float delay = Mathf.Abs(x - 4.5f) / 4.5f * 0.35f;
+                        float mid = (Board.Width - 1) / 2f;
+                        float delay = Mathf.Abs(x - mid) / mid * 0.35f;
                         float local = Mathf.Clamp01((p - delay) / (1 - 0.35f));
                         float s = local < 0.4f ? 1 + local * 0.5f : Mathf.Lerp(1.2f, 0, (local - 0.4f) / 0.6f);
                         var img = cells[x, y];

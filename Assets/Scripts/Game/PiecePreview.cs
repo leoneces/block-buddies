@@ -8,6 +8,8 @@ namespace BlockBuddies.Game
     public class PiecePreview : MonoBehaviour
     {
         readonly Image[] blocks = new Image[Tetromino.MaxCells];
+        readonly int[] joins = new int[Tetromino.MaxCells];
+        readonly System.Collections.Generic.List<Cell> boardCells = new System.Collections.Generic.List<Cell>();
         FaceAnimator faces;
         PieceType? piece;
         bool dimmed;
@@ -25,6 +27,7 @@ namespace BlockBuddies.Game
             }
             p.faces = rt.gameObject.AddComponent<FaceAnimator>();
             p.faces.Targets = p.blocks;
+            p.faces.Joins = p.joins;
             return p;
         }
 
@@ -37,7 +40,16 @@ namespace BlockBuddies.Game
             piece = type;
             dimmed = dim;
             Layout();
-            if (newPiece) faces.SetPiece(type);
+            if (newPiece)
+            {
+                // One buddy: join the cells and put the face on the middle one (same rule as the board).
+                boardCells.Clear();
+                if (type.HasValue)
+                    foreach (var c in Tetromino.GetCells(type.Value, 0)) boardCells.Add(new Cell(c.X, -c.Y)); // y up
+                for (int i = 0; i < joins.Length; i++) joins[i] = i < boardCells.Count ? Board.JoinMask(boardCells, i) : 0;
+                faces.FaceTarget = boardCells.Count > 0 ? Board.FaceIndex(boardCells) : 0;
+                faces.SetPiece(type);
+            }
         }
 
         void OnRectTransformDimensionsChange() => Layout();

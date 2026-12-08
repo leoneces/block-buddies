@@ -12,6 +12,10 @@ namespace BlockBuddies.Game
     public class FaceAnimator : MonoBehaviour
     {
         public Image[] Targets;
+        /// <summary>Optional Board.Up/Right/Down/Left join bits per target (one joined-up body).</summary>
+        public int[] Joins;
+        /// <summary>The target that wears the face; the others are plain body cells.</summary>
+        public int FaceTarget;
         PieceType? type;
         Face face = Face.Smile;
         Face shown = Face.None;
@@ -54,9 +58,13 @@ namespace BlockBuddies.Game
             var f = Time.unscaledTime < happyUntil ? Face.Happy : face;
             if (f == shown) return;
             shown = f;
-            var sprite = SpriteFactory.Block(type.Value, f);
-            foreach (var img in Targets)
-                if (img != null) img.sprite = sprite;
+            for (int i = 0; i < Targets.Length; i++)
+            {
+                var img = Targets[i];
+                if (img == null) continue;
+                int join = Joins != null && i < Joins.Length ? Joins[i] : 0;
+                img.sprite = SpriteFactory.Block(type.Value, i == FaceTarget ? f : Face.None, join);
+            }
         }
     }
 }

@@ -15,7 +15,7 @@ A kids' falling-block puzzle game for Android, built in Unity. Read this before 
 - **Player name:** asked once at first start. It is used **only in friendly messages**, never stored with scores, and can be changed in Options.
 - **Controls:** big on-screen buttons. **Orientation:** auto (landscape and portrait layouts).
 - **Extras:** ghost piece, Hold, background music, celebration effects.
-- **Owner's look choices:** blocks have **living faces** (`enum Face` in SpriteFactory.cs: Smile, Blink, LookLeft, LookRight, Happy). **Pieces must NEVER look sad**: no frown or sad expression may be added, and game over makes every block grin (`BoardView.SetCelebrating`). Animation: random stacked blocks blink or glance (`BoardView.UpdateFaces`), the falling piece looks the way it moves, everyone grins on line clears / new best (`GameHud.Cheer`), and Hold/Next/title mascots use `FaceAnimator`. Board cells encode the face as `value + face * 1000`. The Next box shows **one** piece (`GameHud.NextShown`; `GameRules.NextPreviewCount` can stay 3). Best is a single small line ("BEST 12,345") under the score.
+- **Owner's look choices:** each piece is drawn as **one buddy**: its cells melt into one joined-up candy body (`SpriteFactory.Block(type, face, join)`, join = `Board.Up/Right/Down/Left` bits) with a **single living face** on the cell nearest its middle (`Board.FaceIndex`). If a line clear splits a piece, every leftover part gets its own face (`BoardView.UpdateGroups`). Faces: `enum Face` in SpriteFactory.cs: Smile, Blink, LookLeft, LookRight, Happy. **Pieces must NEVER look sad**: no frown or sad expression may be added, and game over makes every block grin (`BoardView.SetCelebrating`). Animation: random stacked buddies blink or glance (`BoardView.UpdateFaces`), the falling piece looks the way it moves, everyone grins on line clears / new best (`GameHud.Cheer`), and Hold/Next/title mascots use `FaceAnimator` (`Joins` + `FaceTarget`). The Next box shows **one** piece (`GameHud.NextShown`; `GameRules.NextPreviewCount` can stay 3). Best is a single small line ("BEST 12,345") under the score.
 - **Exiting:** the title screen has an **Exit** button (`IMenuActions.Quit`), because some Android phones ask for a second back swipe in full-screen apps ("swipe again to go back") and apps can't turn that off. Back on Title also quits. **Sound effects and music have separate on/off toggles.**
 - **Not implemented on purpose (possible future asks):** T-spin bonuses, back-to-back bonuses, combos, choosing a start level, a custom splash screen, haptics.
 
@@ -110,7 +110,8 @@ EventSystem               InputSystemUIInputModule.AssignDefaultActions()
 - **Everything is UI `Image`s**, including the board. There are no SpriteRenderers or particle systems: confetti is pooled Images moved in `Effects.Update`.
 - **BoardView:**
   - It has its own nested `Canvas`, so per-frame cell changes don't rebuild the whole UI.
-  - It encodes each cell as an int (0 = empty, 1–11 = locked, 100+t = ghost, 200+t = active piece) and only touches Images whose value changed.
+  - **Board cells** (Core) store `Board.Encode(type, pieceId)`: low 4 bits = type + 1, the rest = the locked piece's number (`GameRules` counts them), so the view knows which cells form one buddy. Use `Board.TypeOf` / `PieceIdOf`, never `value - 1`.
+  - It encodes each displayed cell as an int (0 = empty, 100+t = ghost, `BlockCode` = 1000 + type + join*16 + face*256 (+ active flag)) and only touches Images whose value changed.
   - Rows that are clearing are animated directly; afterwards their cache is reset to -1 so they get redrawn.
 - **SpriteFactory:**
   - Sprites are made from `Texture2D`s through SDF and shape functions with 4×4 supersampling, and cached by key.

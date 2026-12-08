@@ -86,9 +86,13 @@ namespace BlockBuddies.Game
 
         // ---------- blocks ----------
 
-        /// <summary>Glossy candy block with a face, in the color of the piece.</summary>
-        public static Sprite Block(PieceType t, Face face = Face.Smile) =>
-            Cached("block" + (int)t + "_" + (int)face, () => MakeBlockTexture(PieceColor(t), face));
+        /// <summary>
+        /// One cell of a candy buddy, in the color of the piece. <paramref name="join"/> holds
+        /// Board.Up/Right/Down/Left bits: on those sides the block runs to the cell edge with no rim,
+        /// so the cells of one piece melt into a single body. Only the piece's face cell gets a face.
+        /// </summary>
+        public static Sprite Block(PieceType t, Face face = Face.Smile, int join = 0) =>
+            Cached("block" + (int)t + "_" + (int)face + "_" + join, () => MakeBlockTexture(PieceColor(t), face, 64, false, join));
 
         /// <summary>The title screen's row of "buddies" (same faces as the game pieces).</summary>
         public static Sprite Buddy(PieceType t, Face face = Face.Smile) => Block(t, face);
@@ -164,13 +168,20 @@ namespace BlockBuddies.Game
             return c;
         }
 
-        static Sprite MakeBlockTexture(Color baseColor, Face face, int size = 64, bool readable = false)
+        static Sprite MakeBlockTexture(Color baseColor, Face face, int size = 64, bool readable = false, int join = 0)
         {
+            bool jU = (join & Board.Up) != 0, jR = (join & Board.Right) != 0;
+            bool jD = (join & Board.Down) != 0, jL = (join & Board.Left) != 0;
             var tex = NewTexture(size, size);
             var px = new Color[size * size];
             float k = size / 64f;
             float half = size / 2f - 1.5f * k;
             float radius = 12f * k;
+            // Joined sides push the box edge well past the cell edge, so no rim or rounding shows there.
+            float far = size / 2f + radius + 8f * k;
+            float x0 = jL ? -far : -half, x1 = jR ? far : half;
+            float y0 = jD ? -far : -half, y1 = jU ? far : half;
+            float bcx = (x0 + x1) / 2, bcy = (y0 + y1) / 2, bhx = (x1 - x0) / 2, bhy = (y1 - y0) / 2;
             Color light = Color.Lerp(baseColor, Color.white, 0.35f);
             Color dark = Color.Lerp(baseColor, Color.black, 0.28f);
 
@@ -179,12 +190,13 @@ namespace BlockBuddies.Game
             {
                 float cx = x + 0.5f - size / 2f;
                 float cy = y + 0.5f - size / 2f;
-                float d = RoundedBox(cx, cy, half, half, radius);
+                float d = RoundedBox(cx - bcx, cy - bcy, bhx, bhy, radius);
                 float alpha = Saturate(0.5f - d);
                 if (alpha <= 0) { px[y * size + x] = Color.clear; continue; }
 
+                // Gentle top-lit shading; joined stacks get a flat body so no stripes show between cells.
                 float v = (cy / half + 1) * 0.5f; // 0 bottom, 1 top
-                Color c = Color.Lerp(baseColor, light, v * 0.8f);
+                Color c = Color.Lerp(baseColor, light, (jU || jD) ? 0.3f : v * 0.8f);
 
                 // darker rim
                 float rim = Saturate((d + 5f * k) / (5f * k));
@@ -193,12 +205,12 @@ namespace BlockBuddies.Game
                 // glossy highlight band near the top
                 float gx = cx / (half * 0.75f);
                 float gy = (cy - half * 0.45f) / (half * 0.3f);
-                float gloss = Saturate(1 - (gx * gx + gy * gy)) * 0.55f;
+                float gloss = jU ? 0 : Saturate(1 - (gx * gx + gy * gy)) * 0.55f; // only on top edges
                 c = Color.Lerp(c, Color.white, gloss);
 
                 // little shine dot
                 float sx = cx + half * 0.55f, sy = cy - half * 0.55f;
-                float shine = Saturate((3.2f * k - Mathf.Sqrt(sx * sx + sy * sy)) / (1.2f * k));
+                float shine = (jU || jL) ? 0 : Saturate((3.2f * k - Mathf.Sqrt(sx * sx + sy * sy)) / (1.2f * k));
                 c = Color.Lerp(c, Color.white, shine * 0.9f);
 
                 c = DrawFace(c, cx, cy, k, face);
