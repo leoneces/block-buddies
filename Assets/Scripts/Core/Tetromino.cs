@@ -2,7 +2,11 @@ using System.Collections.Generic;
 
 namespace BlockBuddies.Core
 {
-    public enum PieceType { I = 0, O = 1, T = 2, S = 3, Z = 4, J = 5, L = 6 }
+    /// <summary>
+    /// The seven classic four-block pieces, plus the Block Buddies extras:
+    /// Mini (3 in a row), Corner (3-block L), Cup (5-block U) and Star (5-block plus).
+    /// </summary>
+    public enum PieceType { I = 0, O = 1, T = 2, S = 3, Z = 4, J = 5, L = 6, Mini = 7, Corner = 8, Cup = 9, Star = 10 }
 
     public struct Cell
     {
@@ -12,16 +16,17 @@ namespace BlockBuddies.Core
     }
 
     /// <summary>
-    /// Piece shapes and the standard rotation system with wall kicks.
+    /// Piece shapes and the rotation system with wall kicks (standard kicks for the classic
+    /// pieces, a simple left/right/up kick for the extras).
     /// Shape cells are given in a square box with y pointing DOWN (row 0 = top),
     /// which matches the way the shapes are usually drawn. Rotation is a pure
     /// rotation inside the box. Kick offsets use y pointing UP (board space).
     /// </summary>
     public static class Tetromino
     {
-        public const int PieceCount = 7;
+        public const int PieceCount = 11;
 
-        static readonly int[] BoxSizes = { 4, 2, 3, 3, 3, 3, 3 };
+        static readonly int[] BoxSizes = { 4, 2, 3, 3, 3, 3, 3, 3, 2, 3, 3 };
 
         // State 0 (spawn) cells, y-down inside the box.
         static readonly Cell[][] SpawnCells =
@@ -33,6 +38,10 @@ namespace BlockBuddies.Core
             new[] { new Cell(0, 0), new Cell(1, 0), new Cell(1, 1), new Cell(2, 1) }, // Z
             new[] { new Cell(0, 0), new Cell(0, 1), new Cell(1, 1), new Cell(2, 1) }, // J
             new[] { new Cell(2, 0), new Cell(0, 1), new Cell(1, 1), new Cell(2, 1) }, // L
+            new[] { new Cell(0, 1), new Cell(1, 1), new Cell(2, 1) },                 // Mini
+            new[] { new Cell(0, 0), new Cell(0, 1), new Cell(1, 1) },                 // Corner
+            new[] { new Cell(0, 0), new Cell(2, 0), new Cell(0, 1), new Cell(1, 1), new Cell(2, 1) }, // Cup
+            new[] { new Cell(1, 0), new Cell(0, 1), new Cell(1, 1), new Cell(2, 1), new Cell(1, 2) }, // Star
         };
 
         // [type][rotation] -> cells (y-down in box)
@@ -90,6 +99,15 @@ namespace BlockBuddies.Core
 
         static readonly Cell[] NoKick = { new Cell(0, 0) };
 
+        // The extras: stay put, else one step left, one right, or one up.
+        static readonly Cell[] SimpleKicks = C((0, 0), (-1, 0), (1, 0), (0, 1));
+
+        /// <summary>Number of blocks in a piece (3, 4 or 5).</summary>
+        public static int CellCount(PieceType t) => SpawnCells[(int)t].Length;
+
+        /// <summary>The largest piece's block count (for preview pools).</summary>
+        public const int MaxCells = 5;
+
         static int K(int from, int to) => from * 4 + to;
 
         static Cell[] C(params (int x, int y)[] v)
@@ -102,7 +120,8 @@ namespace BlockBuddies.Core
         /// <summary>Kick offsets to try, in order, when rotating from one state to another.</summary>
         public static Cell[] GetKicks(PieceType t, int from, int to)
         {
-            if (t == PieceType.O) return NoKick;
+            if (t == PieceType.O || t == PieceType.Star) return NoKick; // look the same in every rotation
+            if (t >= PieceType.Mini) return SimpleKicks;
             var table = t == PieceType.I ? KicksI : KicksJLSTZ;
             return table.TryGetValue(K(from, to), out var kicks) ? kicks : NoKick;
         }

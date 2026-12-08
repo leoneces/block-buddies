@@ -9,11 +9,51 @@ namespace BlockBuddies.Tests
     public class TetrominoTests
     {
         [Test]
-        public void EveryPieceHasFourCellsInEveryRotation()
+        public void EveryPieceKeepsItsBlockCountInEveryRotation()
         {
+            int[] expected = { 4, 4, 4, 4, 4, 4, 4, 3, 3, 5, 5 };
+            Assert.AreEqual(Tetromino.PieceCount, expected.Length);
             for (int t = 0; t < Tetromino.PieceCount; t++)
-            for (int r = 0; r < 4; r++)
-                Assert.AreEqual(4, Tetromino.GetCells((PieceType)t, r).Length);
+            {
+                Assert.AreEqual(expected[t], Tetromino.CellCount((PieceType)t));
+                Assert.LessOrEqual(expected[t], Tetromino.MaxCells);
+                for (int r = 0; r < 4; r++)
+                    Assert.AreEqual(expected[t], Tetromino.GetCells((PieceType)t, r).Length);
+            }
+        }
+
+        [Test]
+        public void StarLooksTheSameInEveryRotation()
+        {
+            for (int r = 1; r < 4; r++)
+                CollectionAssert.AreEquivalent(Tetromino.GetCells(PieceType.Star, 0), Tetromino.GetCells(PieceType.Star, r));
+        }
+
+        [Test]
+        public void MiniStandsUpInTheMiddleColumn()
+        {
+            foreach (var c in Tetromino.GetCells(PieceType.Mini, 1)) Assert.AreEqual(1, c.X);
+        }
+
+        [Test]
+        public void ExtrasUseSimpleKicks()
+        {
+            foreach (var t in new[] { PieceType.Mini, PieceType.Corner, PieceType.Cup })
+                Assert.AreEqual(4, Tetromino.GetKicks(t, 0, 1).Length);
+            Assert.AreEqual(1, Tetromino.GetKicks(PieceType.Star, 0, 1).Length);
+        }
+
+        [Test]
+        public void MiniRotatesAwayFromTheLeftWall()
+        {
+            var b = new Board();
+            // Mini standing up in the left column: box x = -1, cells at x = 0.
+            Assert.IsTrue(b.Fits(PieceType.Mini, 1, -1, 5));
+            Assert.IsFalse(b.Fits(PieceType.Mini, 2, -1, 5)); // lying down needs a kick...
+            bool kicked = false;
+            foreach (var k in Tetromino.GetKicks(PieceType.Mini, 1, 2))
+                if (b.Fits(PieceType.Mini, 2, -1 + k.X, 5 + k.Y)) { kicked = true; break; }
+            Assert.IsTrue(kicked); // ...and gets one
         }
 
         [Test]
@@ -93,7 +133,7 @@ namespace BlockBuddies.Tests
             var b = new Board();
             Assert.IsTrue(b.Fits(PieceType.O, 0, 0, 1));
             Assert.IsFalse(b.Fits(PieceType.O, 0, -1, 1));
-            Assert.IsFalse(b.Fits(PieceType.O, 0, 9, 1));
+            Assert.IsFalse(b.Fits(PieceType.O, 0, Board.Width - 1, 1)); // right cell would be past the wall
             Assert.IsFalse(b.Fits(PieceType.O, 0, 0, 0)); // bottom cell would be at y = -1
         }
     }
@@ -128,16 +168,113 @@ namespace BlockBuddies.Tests
         }
     }
 
+    public class BuddyTests
+    {
+        static List<Cell> BoardCells(PieceType t, int r = 0)
+        {
+            var list = new List<Cell>();
+            foreach (var c in Tetromino.GetCells(t, r)) list.Add(new Cell(c.X, -c.Y)); // y up
+            return list;
+        }
+
+        [Test]
+        public void CellValuesKeepTypeAndPieceNumber()
+        {
+            for (int t = 0; t < Tetromino.PieceCount; t++)
+            {
+                int v = Board.Encode((PieceType)t, 12345);
+                Assert.AreEqual((PieceType)t, Board.TypeOf(v));
+                Assert.AreEqual(12345, Board.PieceIdOf(v));
+            }
+            Assert.AreEqual(PieceType.I, Board.TypeOf(1)); // plain "type + 1" values still read right
+            Assert.AreEqual(0, Board.PieceIdOf(1));
+        }
+
+        [Test]
+        public void CellsOfOnePieceJoinButNeighborsDoNot()
+        {
+            var b = new Board();
+            b.Place(PieceType.O, 0, 0, 1, 1);  // cells (0..1, 0..1)
+            b.Place(PieceType.O, 0, 2, 1, 2);  // touching O, a different piece
+            Assert.AreEqual(Board.Up | Board.Right, b.JoinMask(0, 0));
+            Assert.AreEqual(Board.Down | Board.Left, b.JoinMask(1, 1));
+            Assert.AreEqual(Board.Up | Board.Left, b.JoinMask(1, 0) & (Board.Up | Board.Left));
+            Assert.AreEqual(0, b.JoinMask(1, 0) & Board.Right, "a different piece is not joined");
+            b[5, 0] = 1; b[6, 0] = 1; // old-style values (no piece number) never join
+            Assert.AreEqual(0, b.JoinMask(5, 0));
+        }
+
+        [Test]
+        public void GroupJoinMaskMatchesBoardJoinMask()
+        {
+            for (int t = 0; t < Tetromino.PieceCount; t++)
+            for (int r = 0; r < 4; r++)
+            {
+                var b = new Board();
+                b.Place((PieceType)t, r, 3, 10, 7);
+                var cells = new List<Cell>();
+                Board.GetPieceCells((PieceType)t, r, 3, 10, cells);
+                for (int i = 0; i < cells.Count; i++)
+                    Assert.AreEqual(b.JoinMask(cells[i].X, cells[i].Y), Board.JoinMask(cells, i), $"{(PieceType)t} r{r} cell {i}");
+            }
+        }
+
+        [Test]
+        public void FaceSitsInTheMiddleOfEachBuddy()
+        {
+            var star = BoardCells(PieceType.Star);
+            var f = star[Board.FaceIndex(star)];
+            Assert.AreEqual(1, f.X); Assert.AreEqual(-1, f.Y); // the center of the plus
+
+            var cup = BoardCells(PieceType.Cup);
+            f = cup[Board.FaceIndex(cup)];
+            Assert.AreEqual(1, f.X); Assert.AreEqual(-1, f.Y); // bottom middle of the U
+
+            var mini = BoardCells(PieceType.Mini);
+            Assert.AreEqual(1, mini[Board.FaceIndex(mini)].X);
+        }
+
+        [Test]
+        public void FaceChoiceDoesNotDependOnCellOrder()
+        {
+            for (int t = 0; t < Tetromino.PieceCount; t++)
+            {
+                var a = BoardCells((PieceType)t);
+                var b = new List<Cell>(a);
+                b.Reverse();
+                var fa = a[Board.FaceIndex(a)];
+                var fb = b[Board.FaceIndex(b)];
+                Assert.AreEqual(fa.X, fb.X, ((PieceType)t).ToString());
+                Assert.AreEqual(fa.Y, fb.Y, ((PieceType)t).ToString());
+            }
+        }
+
+        [Test]
+        public void EachLockedPieceGetsItsOwnNumber()
+        {
+            var g = new GameRules(5) { LineClearDelay = 0 };
+            g.Start();
+            g.HardDrop();
+            g.HardDrop();
+            var ids = new HashSet<int>();
+            for (int y = 0; y < Board.Height; y++)
+            for (int x = 0; x < Board.Width; x++)
+                if (g.Board[x, y] != 0) ids.Add(Board.PieceIdOf(g.Board[x, y]));
+            Assert.AreEqual(2, ids.Count);
+            Assert.IsFalse(ids.Contains(0));
+        }
+    }
+
     public class BagTests
     {
         [Test]
-        public void EachBagOfSevenHasEveryPieceOnce()
+        public void EachBagHasEveryPieceOnce()
         {
             var bag = new BagRandomizer(42);
             for (int round = 0; round < 20; round++)
             {
                 var seen = new HashSet<PieceType>();
-                for (int i = 0; i < 7; i++) Assert.IsTrue(seen.Add(bag.Next()));
+                for (int i = 0; i < Tetromino.PieceCount; i++) Assert.IsTrue(seen.Add(bag.Next()));
             }
         }
 
@@ -166,6 +303,13 @@ namespace BlockBuddies.Tests
         }
 
         [Test]
+        public void BoardIsElevenWide()
+        {
+            Assert.AreEqual(11, Board.Width);
+            Assert.AreEqual(20, Board.VisibleHeight);
+        }
+
+        [Test]
         public void PieceSpawnsAtTopOfVisibleArea()
         {
             var g = NewGame();
@@ -173,6 +317,33 @@ namespace BlockBuddies.Tests
             int top = int.MinValue;
             foreach (var c in Tetromino.GetCells(g.Current, 0)) top = System.Math.Max(top, g.Y - c.Y);
             Assert.AreEqual(Board.VisibleHeight - 1, top);
+        }
+
+        [Test]
+        public void EveryPieceSpawnsCenteredAtTheTop()
+        {
+            for (int t = 0; t < Tetromino.PieceCount; t++)
+            {
+                var type = (PieceType)t;
+                GameRules g = null;
+                for (int seed = 0; seed < 1000 && (g == null || g.Current != type); seed++)
+                {
+                    g = new GameRules(seed) { LineClearDelay = 0 };
+                    g.Start();
+                }
+                Assert.AreEqual(type, g.Current, "no seed starts with " + type);
+
+                int top = int.MinValue, minX = int.MaxValue, maxX = int.MinValue;
+                foreach (var c in Tetromino.GetCells(type, 0))
+                {
+                    top = System.Math.Max(top, g.Y - c.Y);
+                    minX = System.Math.Min(minX, g.X + c.X);
+                    maxX = System.Math.Max(maxX, g.X + c.X);
+                }
+                Assert.AreEqual(Board.VisibleHeight - 1, top, type + " top row");
+                int left = minX, right = Board.Width - 1 - maxX;
+                Assert.LessOrEqual(System.Math.Abs(left - right), 1, type + " should be centered");
+            }
         }
 
         [Test]
@@ -198,7 +369,7 @@ namespace BlockBuddies.Tests
             for (int y = 0; y < Board.Height; y++)
             for (int x = 0; x < Board.Width; x++)
                 if (g.Board[x, y] != 0) placed++;
-            Assert.AreEqual(4, placed);
+            Assert.AreEqual(Tetromino.CellCount(first), placed);
         }
 
         [Test]

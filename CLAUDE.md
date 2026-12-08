@@ -4,7 +4,8 @@ A kids' falling-block puzzle game for Android, built in Unity. Read this before 
 
 ## Purpose and product decisions (owner's choices; don't change without asking)
 
-- The game follows **standard Tetris-style rules**, but it is named **"Block Buddies"**. Never use the "Tetris" name, its music (Korobeiniki) or its trade dress. All art and audio are original and generated in code.
+- The game uses **falling-block rules**, named **"Block Buddies"**. Never use the "Tetris" name, its music (Korobeiniki) or its trade dress. All art and audio are original and generated in code.
+  - **Own look on purpose (trademark caution, owner's choice, Dec 2026):** 11 pieces (the 7 classic four-block pieces plus **Mini** (3 in a row), **Corner** (3-block L), **Cup** (5-block U) and **Star** (5-block plus)), an **11-wide** board, and piece colors that deliberately differ from the classic color-per-shape scheme. Don't move back toward the classic 7-piece, 10-wide, classic-colors look.
 - It is for the owner's kids. Each kid has their **own Android tablet**, played mostly in landscape. It is also tested on Android phones (portrait and landscape).
 - **The game must stay free forever, with no ads and no tracking**: no in-app purchases, ad SDKs, analytics, sign-ins or network features. README.md states this promise publicly; keep the two in step. The code is licensed **GPL-3.0-or-later** (`LICENSE`), with a section-7 exception for linking with the Unity engine (in README.md).
 - **Android 14+** (minSdk 34). It is **sideloaded as an APK**, with **no Play Store, no ads, no analytics and no internet permission**.
@@ -14,7 +15,7 @@ A kids' falling-block puzzle game for Android, built in Unity. Read this before 
 - **Player name:** asked once at first start. It is used **only in friendly messages**, never stored with scores, and can be changed in Options.
 - **Controls:** big on-screen buttons. **Orientation:** auto (landscape and portrait layouts).
 - **Extras:** ghost piece, Hold, background music, celebration effects.
-- **Owner's look choices:** blocks have **living faces** (`enum Face` in SpriteFactory.cs: Smile, Blink, LookLeft, LookRight, Happy). **Pieces must NEVER look sad**: no frown or sad expression may be added, and game over makes every block grin (`BoardView.SetCelebrating`). Animation: random stacked blocks blink or glance (`BoardView.UpdateFaces`), the falling piece looks the way it moves, everyone grins on line clears / new best (`GameHud.Cheer`), and Hold/Next/title mascots use `FaceAnimator`. Board cells encode the face as `value + face * 1000`. The Next box shows **one** piece (`GameHud.NextShown`; `GameRules.NextPreviewCount` can stay 3). Best is a single small line ("BEST 12,345") under the score.
+- **Owner's look choices:** each piece is drawn as **one buddy**: its cells melt into one joined-up candy body (`SpriteFactory.Block(type, face, join)`, join = `Board.Up/Right/Down/Left` bits) with a **single living face** on the cell nearest its middle (`Board.FaceIndex`). If a line clear splits a piece, every leftover part gets its own face (`BoardView.UpdateGroups`). Faces: `enum Face` in SpriteFactory.cs: Smile, Blink, LookLeft, LookRight, Happy. **Pieces must NEVER look sad**: no frown or sad expression may be added, and game over makes every block grin (`BoardView.SetCelebrating`). Animation: random stacked buddies blink or glance (`BoardView.UpdateFaces`), the falling piece looks the way it moves, everyone grins on line clears / new best (`GameHud.Cheer`), and Hold/Next and the title screen's two rows of whole-piece buddies (`Menus.TitleBuddy`) use `FaceAnimator` (`Joins` + `FaceTarget`). The app icon is a mint Star buddy falling into a caramel Cup buddy (`IconGenerator.Foreground`), drawn with the same join/face rules. The Next box shows **one** piece (`GameHud.NextShown`; `GameRules.NextPreviewCount` can stay 3). Best is a single small line ("BEST 12,345") under the score.
 - **Exiting:** the title screen has an **Exit** button (`IMenuActions.Quit`), because some Android phones ask for a second back swipe in full-screen apps ("swipe again to go back") and apps can't turn that off. Back on Title also quits. **Sound effects and music have separate on/off toggles.**
 - **Not implemented on purpose (possible future asks):** T-spin bonuses, back-to-back bonuses, combos, choosing a start level, a custom splash screen, haptics.
 
@@ -38,9 +39,9 @@ A kids' falling-block puzzle game for Android, built in Unity. Read this before 
 ```
 Assets/Scripts/
   Core/      Pure C# game rules. No UnityEngine use, so it is unit-testable outside Unity.
-    Tetromino.cs      7 shapes, rotation (pure box rotation), wall-kick tables (SRS)
-    Board.cs          10 x 24 grid (20 visible + 4 hidden rows), Fits/Place/FindFullRows/RemoveRows
-    BagRandomizer.cs  7-bag randomizer, seedable, Peek(i) for the Next queue
+    Tetromino.cs      11 shapes (3–5 blocks), rotation (pure box rotation), wall kicks (SRS for the classic 7, SimpleKicks for the extras)
+    Board.cs          11 x 24 grid (20 visible + 4 hidden rows), Fits/Place/FindFullRows/RemoveRows
+    BagRandomizer.cs  bag randomizer (each of the 11 pieces once per bag), seedable, Peek(i) for the Next queue
     Scoring.cs        line points x level, drop points, level every 10 lines, gravity curve
     GameRules.cs      one game: spawn, gravity, lock delay, hold, line-clear delay, events
   Data/
@@ -92,7 +93,7 @@ EventSystem               InputSystemUIInputModule.AssignDefaultActions()
 - **The board has y pointing UP**: y = 0 is the bottom row, and rows 20–23 are hidden.
 - **Piece position** `(X, Y)` is the box's **top-left corner** in board coordinates, so a cell's board position is `(X + cx, Y - cy)`.
 - **Kick offsets** use y UP and are added directly: `X + k.X, Y + k.Y`.
-- **Spawn:** the piece's highest cell lands on row 19 (`GameRules.SpawnTopRow`), at x = 3 (x = 4 for O). If it doesn't fit there, the game tries one row higher, then declares game over.
+- **Spawn:** the piece's highest cell lands on row 19 (`GameRules.SpawnTopRow`), centered: `X = (Board.Width - BoxSize) / 2` (x = 4 for 3- and 2-wide boxes, 3 for I). If it doesn't fit there, the game tries one row higher, then declares game over.
 - **Game over also happens** when a piece locks entirely inside the hidden rows ("lock out").
 
 ### Game rules timing (`GameRules`)
@@ -109,7 +110,8 @@ EventSystem               InputSystemUIInputModule.AssignDefaultActions()
 - **Everything is UI `Image`s**, including the board. There are no SpriteRenderers or particle systems: confetti is pooled Images moved in `Effects.Update`.
 - **BoardView:**
   - It has its own nested `Canvas`, so per-frame cell changes don't rebuild the whole UI.
-  - It encodes each cell as an int (0 = empty, 1–7 = locked, 100+t = ghost, 200+t = active piece) and only touches Images whose value changed.
+  - **Board cells** (Core) store `Board.Encode(type, pieceId)`: low 4 bits = type + 1, the rest = the locked piece's number (`GameRules` counts them), so the view knows which cells form one buddy. Use `Board.TypeOf` / `PieceIdOf`, never `value - 1`.
+  - It encodes each displayed cell as an int (0 = empty, 100+t = ghost, `BlockCode` = 1000 + type + join*16 + face*256 (+ active flag)) and only touches Images whose value changed.
   - Rows that are clearing are animated directly; afterwards their cache is reset to -1 so they get redrawn.
 - **SpriteFactory:**
   - Sprites are made from `Texture2D`s through SDF and shape functions with 4×4 supersampling, and cached by key.

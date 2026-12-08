@@ -136,7 +136,7 @@ namespace BlockBuddies.UI
         {
             float W = s.x, H = s.y;
             const float m = 24;
-            float cell = Mathf.Floor(Mathf.Min((H - 2 * m - 2 * BoardView.Pad) / Rows, W * 0.42f / 10f));
+            float cell = Mathf.Floor(Mathf.Min((H - 2 * m - 2 * BoardView.Pad) / Rows, W * 0.42f / Core.Board.Width));
             Board.SetCellSize(cell);
             Board.SetPosition(new Vector2(W / 2, H / 2));
             var bs = Board.FrameSize;
@@ -211,7 +211,7 @@ namespace BlockBuddies.UI
             float boardTop = H - m - hudH - 16;
             float boardBottom = controlsTop + 8;
             float availH = boardTop - boardBottom;
-            float cell = Mathf.Floor(Mathf.Min((W - 2 * m - 2 * BoardView.Pad) / 10f,
+            float cell = Mathf.Floor(Mathf.Min((W - 2 * m - 2 * BoardView.Pad) / Core.Board.Width,
                 (availH - 2 * BoardView.Pad) / Rows));
             Board.SetCellSize(cell);
             Board.SetPosition(new Vector2(W / 2, boardBottom + availH / 2));

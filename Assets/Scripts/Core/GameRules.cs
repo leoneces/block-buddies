@@ -228,10 +228,13 @@ namespace BlockBuddies.Core
             return true;
         }
 
+        int pieceCounter;
+
         void LockPiece()
         {
             if (!HasPiece) return;
-            bool allHidden = Board.Place(Current, Rotation, X, Y);
+            pieceCounter = pieceCounter % 1000000 + 1; // numbers each locked piece (joined-up drawing)
+            bool allHidden = Board.Place(Current, Rotation, X, Y, pieceCounter);
             HasPiece = false;
             Locked?.Invoke();
 
@@ -273,7 +276,7 @@ namespace BlockBuddies.Core
 
             Current = type;
             Rotation = 0;
-            X = type == PieceType.O ? 4 : 3;
+            X = (Board.Width - Tetromino.BoxSize(type)) / 2; // centered on the 11-wide board
             Y = SpawnTopRow + minRow;
 
             if (!Board.Fits(type, 0, X, Y))

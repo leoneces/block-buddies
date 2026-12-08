@@ -29,7 +29,7 @@ You can check any APK yourself with `aapt2 dump permissions BlockBuddies.apk`: i
 
 ## Features
 
-- Standard falling-block rules: rotation with wall kicks, a fair 7-piece bag, ghost piece, Hold and a Next preview.
+- Falling-block rules with its own twist: 11 pieces from 3 to 5 blocks (including the Mini, Corner, Cup and Star buddies) on an 11-wide board, rotation with wall kicks, a fair bag randomizer, ghost piece, Hold and a Next preview.
 - Big touch buttons made for small hands, with layouts for landscape (tablet) and portrait (phone).
 - Animated block faces that are always happy.
 - Celebrations: confetti, pop-up words and cheering blocks for line clears and new best scores.

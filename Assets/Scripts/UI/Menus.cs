@@ -144,6 +144,58 @@ namespace BlockBuddies.UI
             UiFactory.MenuButton(c, "Let's play!", Palette.Green, () => actions.NameEntered(nameInput.text), 60, 150);
         }
 
+        const float TitleBuddyCell = 42, TitleBuddyGap = 20;
+
+        static int PieceWidth(Core.PieceType t)
+        {
+            int min = 9, max = -9;
+            foreach (var c in Core.Tetromino.GetCells(t, 0)) { min = Mathf.Min(min, c.X); max = Mathf.Max(max, c.X); }
+            return max - min + 1;
+        }
+
+        /// <summary>One whole piece as a single bouncing buddy: joined cells, one face.</summary>
+        static RectTransform TitleBuddy(RectTransform parent, Core.PieceType t, float phase)
+        {
+            var cellsDef = Core.Tetromino.GetCells(t, 0);
+            int minX = 9, maxX = -9, minY = 9, maxY = -9;
+            foreach (var c in cellsDef)
+            {
+                minX = Mathf.Min(minX, c.X); maxX = Mathf.Max(maxX, c.X);
+                minY = Mathf.Min(minY, c.Y); maxY = Mathf.Max(maxY, c.Y);
+            }
+            const float cell = TitleBuddyCell;
+            float w = (maxX - minX + 1) * cell, h = (maxY - minY + 1) * cell;
+            var piece = UiFactory.Rect("Buddy" + t, parent);
+            piece.anchorMin = piece.anchorMax = new Vector2(0.5f, 0.5f);
+            piece.sizeDelta = new Vector2(w, h);
+
+            var imgs = new Image[cellsDef.Length];
+            var boardCells = new System.Collections.Generic.List<Core.Cell>();
+            for (int i = 0; i < cellsDef.Length; i++)
+            {
+                var c = cellsDef[i];
+                var img = UiFactory.Image("b" + i, piece, null, Color.white);
+                var rt = img.rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(cell, cell);
+                rt.anchoredPosition = new Vector2((c.X - minX + 0.5f) * cell - w / 2, h / 2 - (c.Y - minY + 0.5f) * cell);
+                imgs[i] = img;
+                boardCells.Add(new Core.Cell(c.X, -c.Y)); // y up, as on the board
+            }
+            var joins = new int[imgs.Length];
+            for (int i = 0; i < joins.Length; i++) joins[i] = Core.Board.JoinMask(boardCells, i);
+
+            var anim = piece.gameObject.AddComponent<Game.FaceAnimator>();
+            anim.Targets = imgs;
+            anim.Joins = joins;
+            anim.FaceTarget = Core.Board.FaceIndex(boardCells);
+            anim.SetPiece(t);
+            var bob = piece.gameObject.AddComponent<Bob>();
+            bob.Phase = phase;
+            bob.Height = 10;
+            return piece;
+        }
+
         void BuildTitle()
         {
             var c = Card(MenuId.Title, 900, true);
@@ -152,22 +204,30 @@ namespace BlockBuddies.UI
             title.horizontalOverflow = HorizontalWrapMode.Overflow;
             title.GetComponent<Outline>().effectDistance = new Vector2(6, -6);
 
-            // A row of bouncing block buddies.
-            var row = UiFactory.Rect("Buddies", c);
-            var rle = row.gameObject.AddComponent<LayoutElement>();
-            rle.preferredHeight = 110;
-            for (int i = 0; i < 7; i++)
+            // Two rows of bouncing buddies: every piece, whole, one face each (like in the game).
+            var area = UiFactory.Rect("Buddies", c);
+            var rle = area.gameObject.AddComponent<LayoutElement>();
+            rle.preferredHeight = 230;
+            var rows = new[]
             {
-                var img = UiFactory.Image("Buddy", row, SpriteFactory.Buddy((Core.PieceType)i), Color.white);
-                var rt = img.rectTransform;
-                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(90, 90);
-                rt.anchoredPosition = new Vector2((i - 3) * 105, 0);
-                var anim = img.gameObject.AddComponent<Game.FaceAnimator>();
-                anim.Targets = new[] { img };
-                anim.SetPiece((Core.PieceType)i);
-                var bob = img.gameObject.AddComponent<Bob>();
-                bob.Phase = i * 0.6f;
+                new[] { Core.PieceType.I, Core.PieceType.O, Core.PieceType.T, Core.PieceType.S, Core.PieceType.Z, Core.PieceType.J },
+                new[] { Core.PieceType.L, Core.PieceType.Mini, Core.PieceType.Star, Core.PieceType.Cup, Core.PieceType.Corner },
+            };
+            float[] rowY = { 70, -49 }; // row 1 is 2 cells tall, row 2 (with the Star) 3 cells
+            int n = 0;
+            foreach (var row in rows)
+            {
+                float total = -TitleBuddyGap;
+                foreach (var t in row) total += PieceWidth(t) * TitleBuddyCell + TitleBuddyGap;
+                float x = -total / 2;
+                foreach (var t in row)
+                {
+                    float w = PieceWidth(t) * TitleBuddyCell;
+                    var piece = TitleBuddy(area, t, n * 0.6f);
+                    piece.anchoredPosition = new Vector2(x + w / 2, rowY[System.Array.IndexOf(rows, row)]);
+                    x += w + TitleBuddyGap;
+                    n++;
+                }
             }
 
             titleGreeting = UiFactory.LayoutText(c, "", 58, Color.white, 80, true);
