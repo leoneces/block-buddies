@@ -8,7 +8,8 @@ A kids' falling-block puzzle game for Android, built in Unity. Read this before 
   - **Own look on purpose (trademark caution, owner's choice, Dec 2026):** 11 pieces (the 7 classic four-block pieces plus **Mini** (3 in a row), **Corner** (3-block L), **Cup** (5-block U) and **Star** (5-block plus)), an **11-wide** board, and piece colors that deliberately differ from the classic color-per-shape scheme. Don't move back toward the classic 7-piece, 10-wide, classic-colors look.
 - It is for the owner's kids. Each kid has their **own Android tablet**, played mostly in landscape. It is also tested on Android phones (portrait and landscape).
 - **The game must stay free forever, with no ads and no tracking**: no in-app purchases, ad SDKs, analytics, sign-ins or network features. README.md states this promise publicly; keep the two in step. The code is licensed **GPL-3.0-or-later** (`LICENSE`), with a section-7 exception for linking with the Unity engine (in README.md).
-- **Android 14+** (minSdk 34). It is **sideloaded as an APK**, with **no Play Store, no ads, no analytics and no internet permission**.
+- **Android 14+** (minSdk 34). It is **sideloaded as an APK**, with **no ads, no analytics and no internet permission**.
+  - **Google Play release in preparation (owner's decision, Dec 2026).** Still free, no ads, no tracking. Done: package id, AAB build, targetSdk 36. Not done yet: upload keystore (not the debug key), privacy policy, store graphics, closed test (12 testers × 14 days).
   - **Privacy is enforced at build time** by `Assets/Editor/AndroidPrivacy.cs` (strips INTERNET/network/AD_ID permissions; sets `allowBackup=false` + data-extraction rules so no Google backup or device transfer) and `AndroidBuild.Configure` (engine diagnostics and all Unity services off, internal install only). Analytics, web-request and video modules are removed from `Packages/manifest.json`: don't add them back. Check an APK with `aapt2 dump permissions`.
   - The title screen shows the promise *"No ads, ever. This game never collects any data."* (`Menus.BuildTitle` footer, shown only on Title; the card keeps room for it through `FitInParent.ReserveBottom`). Keep it there.
 - **Scores:** each device keeps its own **top 10**. A new high score is celebrated, both live during play and on Game Over.
@@ -66,7 +67,7 @@ Assets/Scripts/
                       SafeAreaFitter, FitInParent
     GameHud.cs        in-game layout (landscape/portrait), stats, Hold/Next panels, TapTarget
     Menus.cs          all menu cards: Name, Title, Pause, Options, GameOver, HighScores, Diagnostics
-Assets/Editor/AndroidBuild.cs   menu "Block Buddies/…": configure settings, build APK
+Assets/Editor/AndroidBuild.cs   menu "Block Buddies/…": configure settings, build APK / App Bundle
 Assets/Editor/IconGenerator.cs  draws + installs the Android adaptive icon (menu: Generate / Preview App Icon)
 Assets/Art/                     generated icon PNGs (IconBackground, IconForeground, AppIcon); don't hand-edit
 Assets/Tests/EditMode/CoreTests.cs  NUnit tests (rules + high-score store)
@@ -163,7 +164,7 @@ EventSystem               InputSystemUIInputModule.AssignDefaultActions()
 
 ## Diagnostics (on-device logging)
 - **`CrashLog`** starts at `BeforeSceneLoad`, hooks `Application.logMessageReceivedThreaded` and writes `persistentDataPath/logs/session-*.txt`.
-  - On device that is `/storage/emulated/0/Android/data/com.home.blockbuddies/files/logs/`.
+  - On device that is `/storage/emulated/0/Android/data/io.github.leoneces.blockbuddies/files/logs/`.
   - Each file starts with a device-info header. Every error or exception is written with its stack trace and the last 200 log lines.
   - Repeated errors are counted rather than rewritten. At most 50 detailed errors are written per session. The last 5 sessions are kept.
 - **Breadcrumbs:** `Debug.Log("[BB] …")` lines (game started, paused, level) and `CrashLog.Note(...)` (game-over summary). Add one at any new important moment.
@@ -173,14 +174,15 @@ EventSystem               InputSystemUIInputModule.AssignDefaultActions()
 ## Build, install, test
 
 - **Unity menu:**
-  - **Block Buddies → Configure Android Settings**: sets name, package id `com.home.blockbuddies`, version, minSdk 34, IL2CPP, ARM64, auto-rotation, no internet permission, crash-report API off, stack traces with file and line numbers, symbols zip, and the generated app icon (it calls `IconGenerator.GenerateAndApply`).
+  - **Block Buddies → Configure Android Settings**: sets name, package id `io.github.leoneces.blockbuddies` (owner's choice for the Play Store, Dec 2026; **never change it once published**, a new id is a different app; it was `com.home.blockbuddies` before), version, minSdk 34, **targetSdk 36** (pinned, not Auto: `TargetSdk`; Play's minimum since Aug 2026, raise it when Play does), IL2CPP, ARM64, auto-rotation, no internet permission, crash-report API off, stack traces with file and line numbers, symbols zip, and the generated app icon (it calls `IconGenerator.GenerateAndApply`).
   - **Build APK** → `Builds/BlockBuddies.apk`.
   - **Build APK (Development)** → `Builds/BlockBuddies-dev.apk`.
+  - **Build App Bundle (Google Play)** → `Builds/BlockBuddies.aab`, for uploading to Play only (can't be sideloaded). It switches `buildAppBundle` on and puts the debug symbols inside the bundle (for Play Console crash reports) just for that build, then restores the APK settings. It warns while the build is still signed with the debug key, which Play rejects.
 - **Command line** (Unity must be **closed**):
-  `"C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity.exe" -batchmode -quit -projectPath . -buildTarget Android -executeMethod AndroidBuild.BuildApk -logFile -`
-- **To release a new version,** bump `Version` and **`VersionCode`** in `AndroidBuild.cs`. Installing over an existing copy also needs the same signing key: currently the Unity debug keystore of the building PC.
+  `"C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity.exe" -batchmode -quit -projectPath . -buildTarget Android -executeMethod AndroidBuild.BuildApk -logFile -` (or `AndroidBuild.BuildAppBundle`)
+- **To release a new version,** bump `Version` and **`VersionCode`** in `AndroidBuild.cs` (Play refuses an upload whose VersionCode was already used). Installing over an existing copy also needs the same signing key: currently the Unity debug keystore of the building PC.
 - **Build outputs:**
-  - `Builds/` is git-ignored. Keep each APK together with its `*.symbols.zip`.
+  - `Builds/` is git-ignored. Keep each APK/AAB together with its symbols zip. `AndroidBuild.RenameSymbols` renames Unity's zip to `<output>-<Version>-v<VersionCode>-apk|aab.symbols.zip`, because the APK and AAB of one version would otherwise overwrite each other's.
   - `BlockBuddies_BackUpThisFolder_ButDontShipItWithYourGame/` holds IL2CPP's generated C++ and symbols. It is fine to ignore or delete.
 - **adb** isn't on PATH. It ships with Unity at `C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe`. Example: `adb install -r Builds/BlockBuddies.apk` and `adb logcat -s Unity`.
 - **Tests:**

@@ -1,26 +1,36 @@
 using System;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
 /// <summary>
-/// One-click Android setup and APK build for sideloading (no Play Store, no ads).
-/// Menu: Block Buddies → Configure Android / Build APK / Build APK (Development).
+/// One-click Android setup and builds: an APK for sideloading, an App Bundle (AAB) for Google Play.
+/// Free forever, no ads, no tracking either way.
+/// Menu: Block Buddies → Configure Android / Build APK / Build APK (Development) / Build App Bundle (Google Play).
 /// Command line: Unity.exe -batchmode -quit -projectPath . -buildTarget Android -executeMethod AndroidBuild.BuildApk
+///               (or AndroidBuild.BuildAppBundle)
 ///
-/// Each build also writes a *.symbols.zip next to the APK. Keep it together with that APK:
+/// Each build also writes a symbols zip next to its output, renamed to say which build it belongs to
+/// (e.g. BlockBuddies-0.1.0-v1-apk.symbols.zip). Keep it together with that APK/AAB:
 /// it turns native crash addresses from "adb logcat -b crash" into function names.
+/// The AAB also carries the symbols inside it, so Play Console can name functions in its crash reports.
 /// </summary>
 public static class AndroidBuild
 {
     const string ProductName = "Block Buddies";
-    const string PackageId = "com.home.blockbuddies";
+    // Permanent once published on Google Play (a new id is a different app). Chosen by the owner, Dec 2026.
+    const string PackageId = "io.github.leoneces.blockbuddies";
     const string Version = "0.1.0";
     const int VersionCode = 1;
+    // Pinned instead of "Auto" (newest installed SDK), so an SDK update can't change behavior untested.
+    // Google Play needs 36+ for new apps and updates (since Aug 2026). Raise it when Play requires it.
+    const int TargetSdk = 36;
     const string OutputPath = "Builds/BlockBuddies.apk";
     const string DevOutputPath = "Builds/BlockBuddies-dev.apk";
+    const string AabOutputPath = "Builds/BlockBuddies.aab";
     static readonly string[] Scenes = { "Assets/Scenes/SampleScene.unity" };
 
     [MenuItem("Block Buddies/Configure Android Settings")]
@@ -36,7 +46,7 @@ public static class AndroidBuild
 
         // Android 14 (API 34) or newer.
         PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)34;
-        PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
+        PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)TargetSdk;
 
         PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
@@ -59,6 +69,7 @@ public static class AndroidBuild
         // Install to internal storage only (never an SD card other apps could read).
         PlayerSettings.Android.preferredInstallLocation = AndroidPreferredInstallLocation.ForceInternal;
 
+        // APK by default; BuildAppBundle switches to AAB only for its own build.
         EditorUserBuildSettings.buildAppBundle = false;
 
         // Better crash information: stack traces with file and line numbers, plus a symbols.zip.
@@ -93,33 +104,63 @@ public static class AndroidBuild
     }
 
     [MenuItem("Block Buddies/Build APK")]
-    public static void BuildApk() => Build(OutputPath, BuildOptions.None);
+    public static void BuildApk() => Build(OutputPath, BuildOptions.None, appBundle: false);
 
     /// <summary>
     /// Development build: extra checks, full script stack traces and a "Development Build" watermark.
     /// Slower; use it to chase a problem, not for the kids' everyday copy.
     /// </summary>
     [MenuItem("Block Buddies/Build APK (Development)")]
-    public static void BuildApkDevelopment() => Build(DevOutputPath, BuildOptions.Development);
+    public static void BuildApkDevelopment() => Build(DevOutputPath, BuildOptions.Development, appBundle: false);
 
-    static void Build(string outputPath, BuildOptions buildOptions)
+    /// <summary>
+    /// Release App Bundle for uploading to Google Play (Play no longer accepts APKs for new apps).
+    /// It can't be installed directly; use the APK for sideloading. Every upload needs a higher VersionCode.
+    /// </summary>
+    [MenuItem("Block Buddies/Build App Bundle (Google Play)")]
+    public static void BuildAppBundle() => Build(AabOutputPath, BuildOptions.None, appBundle: true);
+
+    static void Build(string outputPath, BuildOptions buildOptions, bool appBundle)
     {
         Configure();
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
-        var options = new BuildPlayerOptions
+        var kind = appBundle ? "App Bundle" : "APK";
+        var symbols = UnityEditor.Android.UserBuildSettings.DebugSymbols.format;
+        var started = DateTime.UtcNow.AddSeconds(-2);
+        BuildReport report;
+        try
         {
-            scenes = Scenes,
-            locationPathName = outputPath,
-            target = BuildTarget.Android,
-            targetGroup = BuildTargetGroup.Android,
-            options = buildOptions,
-        };
-        var report = BuildPipeline.BuildPlayer(options);
+            EditorUserBuildSettings.buildAppBundle = appBundle;
+            if (appBundle)
+                UnityEditor.Android.UserBuildSettings.DebugSymbols.format =
+                    Unity.Android.Types.DebugSymbolFormat.Zip | Unity.Android.Types.DebugSymbolFormat.IncludeInBundle;
+            if (appBundle && !PlayerSettings.Android.useCustomKeystore)
+                Debug.LogWarning("[Block Buddies] This App Bundle is signed with the debug key. " +
+                                 "Google Play rejects it: set up the upload keystore first.");
+
+            report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = Scenes,
+                locationPathName = outputPath,
+                target = BuildTarget.Android,
+                targetGroup = BuildTargetGroup.Android,
+                options = buildOptions,
+            });
+        }
+        finally
+        {
+            // Leave the Editor in its normal APK state, whatever happened.
+            EditorUserBuildSettings.buildAppBundle = false;
+            UnityEditor.Android.UserBuildSettings.DebugSymbols.format = symbols;
+        }
+
         var summary = report.summary;
         if (summary.result == BuildResult.Succeeded)
         {
-            Debug.Log($"[Block Buddies] APK built: {Path.GetFullPath(outputPath)} ({summary.totalSize / (1024 * 1024)} MB). " +
-                      "Keep the matching .symbols.zip next to it for crash investigation.");
+            var symbolsZip = RenameSymbols(outputPath, appBundle, started);
+            Debug.Log($"[Block Buddies] {kind} built: {Path.GetFullPath(outputPath)} " +
+                      $"({new FileInfo(outputPath).Length / (1024 * 1024)} MB). " +
+                      $"Keep {Path.GetFileName(symbolsZip ?? "its .symbols.zip")} next to it for crash investigation.");
             if (!Application.isBatchMode) EditorUtility.RevealInFinder(outputPath);
         }
         else
@@ -127,5 +168,28 @@ public static class AndroidBuild
             Debug.LogError($"[Block Buddies] Build failed: {summary.result}, {summary.totalErrors} error(s)");
             if (Application.isBatchMode) EditorApplication.Exit(1);
         }
+    }
+
+    /// <summary>
+    /// Unity names the symbols zip after the output file and version only, so the APK and the AAB of one
+    /// version would overwrite each other's. Renames this build's zip to e.g. "BlockBuddies-0.1.0-v1-aab.symbols.zip".
+    /// </summary>
+    static string RenameSymbols(string outputPath, bool appBundle, DateTime sinceUtc)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(outputPath));
+        var target = Path.Combine(dir,
+            $"{Path.GetFileNameWithoutExtension(outputPath)}-{Version}-v{VersionCode}-{(appBundle ? "aab" : "apk")}.symbols.zip");
+        var fresh = new DirectoryInfo(dir).GetFiles("*.symbols.zip")
+            .Where(f => f.LastWriteTimeUtc >= sinceUtc && !string.Equals(f.FullName, target, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .FirstOrDefault();
+        if (fresh == null)
+        {
+            Debug.LogWarning("[Block Buddies] No new .symbols.zip found next to the build.");
+            return null;
+        }
+        if (File.Exists(target)) File.Delete(target);
+        fresh.MoveTo(target);
+        return target;
     }
 }
