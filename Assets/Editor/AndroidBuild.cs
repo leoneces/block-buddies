@@ -17,6 +17,9 @@ using UnityEngine;
 /// (e.g. BlockBuddies-0.1.0-v1-apk.symbols.zip). Keep it together with that APK/AAB:
 /// it turns native crash addresses from "adb logcat -b crash" into function names.
 /// The AAB also carries the symbols inside it, so Play Console can name functions in its crash reports.
+///
+/// Signing: APKs use this PC's Unity debug key. The App Bundle is signed with the Play upload key (see UploadKey),
+/// switched on only for that build and switched off again afterwards, so its path never stays in ProjectSettings.
 /// </summary>
 public static class AndroidBuild
 {
@@ -69,8 +72,9 @@ public static class AndroidBuild
         // Install to internal storage only (never an SD card other apps could read).
         PlayerSettings.Android.preferredInstallLocation = AndroidPreferredInstallLocation.ForceInternal;
 
-        // APK by default; BuildAppBundle switches to AAB only for its own build.
+        // APK with the debug key by default; BuildAppBundle switches to AAB + upload key only for its own build.
         EditorUserBuildSettings.buildAppBundle = false;
+        PlayerSettings.Android.useCustomKeystore = false;
 
         // Better crash information: stack traces with file and line numbers, plus a symbols.zip.
         PlayerSettings.SetIl2CppStacktraceInformation(android, Il2CppStacktraceInformation.MethodFileLineNumber);
@@ -122,6 +126,18 @@ public static class AndroidBuild
 
     static void Build(string outputPath, BuildOptions buildOptions, bool appBundle)
     {
+        string uploadPassword = null;
+        if (appBundle)
+        {
+            // Ask and check first, so a missing key or wrong password fails in seconds.
+            uploadPassword = UploadKey.GetPassword(out var keyError);
+            if (uploadPassword == null)
+            {
+                Fail("Can't sign the App Bundle. " + keyError);
+                return;
+            }
+        }
+
         Configure();
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
         var kind = appBundle ? "App Bundle" : "APK";
@@ -132,11 +148,15 @@ public static class AndroidBuild
         {
             EditorUserBuildSettings.buildAppBundle = appBundle;
             if (appBundle)
+            {
                 UnityEditor.Android.UserBuildSettings.DebugSymbols.format =
                     Unity.Android.Types.DebugSymbolFormat.Zip | Unity.Android.Types.DebugSymbolFormat.IncludeInBundle;
-            if (appBundle && !PlayerSettings.Android.useCustomKeystore)
-                Debug.LogWarning("[Block Buddies] This App Bundle is signed with the debug key. " +
-                                 "Google Play rejects it: set up the upload keystore first.");
+                PlayerSettings.Android.useCustomKeystore = true;
+                PlayerSettings.Android.keystoreName = UploadKey.KeystorePath;
+                PlayerSettings.Android.keyaliasName = UploadKey.Alias;
+                PlayerSettings.Android.keystorePass = uploadPassword;
+                PlayerSettings.Android.keyaliasPass = uploadPassword; // PKCS12: key and store share one password
+            }
 
             report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
@@ -152,6 +172,10 @@ public static class AndroidBuild
             // Leave the Editor in its normal APK state, whatever happened.
             EditorUserBuildSettings.buildAppBundle = false;
             UnityEditor.Android.UserBuildSettings.DebugSymbols.format = symbols;
+            if (appBundle)
+            {
+                ClearUploadKeySettings();
+            }
         }
 
         var summary = report.summary;
@@ -165,9 +189,39 @@ public static class AndroidBuild
         }
         else
         {
-            Debug.LogError($"[Block Buddies] Build failed: {summary.result}, {summary.totalErrors} error(s)");
-            if (Application.isBatchMode) EditorApplication.Exit(1);
+            Fail($"Build failed: {summary.result}, {summary.totalErrors} error(s). See the Console.");
         }
+    }
+
+    /// <summary>
+    /// Switches signing back to the debug key and empties the keystore fields, then saves, in case the build
+    /// saved ProjectSettings with the keystore path in it. The fields are cleared on the serialized asset:
+    /// setting keystoreName = "" through the API stores "{inproject}: " instead of an empty value.
+    /// </summary>
+    static void ClearUploadKeySettings()
+    {
+        PlayerSettings.Android.useCustomKeystore = false;
+        PlayerSettings.Android.keystorePass = "";
+        PlayerSettings.Android.keyaliasPass = "";
+        var assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+        if (assets != null && assets.Length > 0)
+        {
+            var so = new SerializedObject(assets[0]);
+            foreach (var path in new[] { "AndroidKeystoreName", "AndroidKeyaliasName" })
+            {
+                var prop = so.FindProperty(path);
+                if (prop != null) prop.stringValue = "";
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        AssetDatabase.SaveAssets();
+    }
+
+    static void Fail(string message)
+    {
+        Debug.LogError("[Block Buddies] " + message);
+        if (Application.isBatchMode) EditorApplication.Exit(1);
+        else EditorUtility.DisplayDialog("Block Buddies build", message, "OK");
     }
 
     /// <summary>
