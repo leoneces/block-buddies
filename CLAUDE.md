@@ -9,7 +9,7 @@ A kids' falling-block puzzle game for Android, built in Unity. Read this before 
 - It is for the owner's kids. Each kid has their **own Android tablet**, played mostly in landscape. It is also tested on Android phones (portrait and landscape).
 - **The game must stay free forever, with no ads and no tracking**: no in-app purchases, ad SDKs, analytics, sign-ins or network features. README.md states this promise publicly; keep the two in step. The code is licensed **GPL-3.0-or-later** (`LICENSE`), with a section-7 exception for linking with the Unity engine (in README.md).
 - **Android 14+** (minSdk 34). It is **sideloaded as an APK**, with **no ads, no analytics and no internet permission**.
-  - **Google Play release in preparation (owner's decision, Dec 2026).** Still free, no ads, no tracking. Done: package id, AAB build, targetSdk 36, upload key signing, 32-bit ARM, internal testing release, privacy policy. Not done yet: store graphics, store texts, closed test (12 testers × 14 days).
+  - **Google Play release in preparation (owner's decision, Dec 2026).** Still free, no ads, no tracking. Done: package id, AAB build, targetSdk 36, upload key signing, 32-bit ARM, internal testing release, privacy policy. Store icon, feature graphic and 4 phone screenshots done (`StoreListing/`). Not done yet: 7" and 10" tablet screenshots, closed test (12 testers × 14 days).
   - **Privacy policy:** `docs/privacy/index.html`, served by GitHub Pages from `main` `/docs` at https://leoneces.github.io/block-buddies/privacy/ (the URL given to Play). Self-contained on purpose: no external fonts, scripts or trackers. Keep it in step with README's promise and with what the app stores on the device; change the effective date when the text changes. Developer: Leone Francisco Cesca; public contact: buddies_app@proton.me.
   - **Privacy is enforced at build time** by `Assets/Editor/AndroidPrivacy.cs` (strips INTERNET/network/AD_ID permissions; sets `allowBackup=false` + data-extraction rules so no Google backup or device transfer) and `AndroidBuild.Configure` (engine diagnostics and all Unity services off, internal install only). Analytics, web-request and video modules are removed from `Packages/manifest.json`: don't add them back. Check an APK with `aapt2 dump permissions`.
   - The title screen shows the promise *"No ads, ever. This game never collects any data."* (`Menus.BuildTitle` footer, shown only on Title; the card keeps room for it through `FitInParent.ReserveBottom`). Keep it there.
@@ -71,6 +71,9 @@ Assets/Scripts/
 Assets/Editor/AndroidBuild.cs   menu "Block Buddies/…": configure settings, build APK / App Bundle
 Assets/Editor/UploadKey.cs      Play upload key: keystore path, password prompt + keytool check (never stored)
 Assets/Editor/IconGenerator.cs  draws + installs the Android adaptive icon (menu: Generate / Preview App Icon)
+Assets/Editor/StoreGraphics.cs  draws the Play Store icon + feature graphic into StoreListing/ (menu: Generate Store Graphics)
+Assets/Editor/StoreScreenshots.cs  CLI helper for store screenshots: Game view size, scripted real moves, timed capture
+StoreListing/                   generated Play Store graphics (outside Assets/, never in the game); don't hand-edit
 Assets/Art/                     generated icon PNGs (IconBackground, IconForeground, AppIcon); don't hand-edit
 Assets/Tests/EditMode/CoreTests.cs  NUnit tests (rules + high-score store)
 Tools/dev.py                    compile check + core tests without the Unity Editor
@@ -130,6 +133,7 @@ EventSystem               InputSystemUIInputModule.AssignDefaultActions()
   - **Landscape:** the board is centered, with Hold and stats on the left, Pause and Next on the right, and button clusters in the bottom corners.
   - **Portrait:** a top strip holds [Pause][Hold][Stats][Next], the board is in the middle, and the clusters are at the bottom.
   - The cell size is derived from the available space.
+- **"NEW BEST!" badge:** in landscape it sits on the stats panel's top edge (`LayoutStatsTall`); in portrait it covers the "SCORE" label inside the panel (`LayoutStatsCompact`), because that panel touches the top of the screen and an edge badge was cut off (found while taking store screenshots, Dec 2026).
 - **Button clusters** (`PlaceCluster`) are triangles: left ←, middle ↓ (lower), right →. The right cluster is ↺ / hard drop / ↻, with ↻ slightly bigger.
 - **Soft drop vs hard drop:** in the owner's first device test, these two looked like duplicates, so they were made clearly different.
   - Soft drop is a round green button with a **"FAST"** caption.
@@ -206,7 +210,8 @@ EventSystem               InputSystemUIInputModule.AssignDefaultActions()
     2. Start a game without touching the name or PlayerPrefs: `unity command script eval "UnityEngine.Object.FindAnyObjectByType<BlockBuddies.Game.GameController>().Play(); return 1;"`
     3. `unity command capture game_view --output-path <png>` (includes the overlay UI)
     4. `editor.playmode stop`
-  - The Game view is 1280×720 landscape. There's no CLI command to change it to portrait, so ask the owner to check portrait.
+  - The Game view is 1280×720 landscape. `StoreScreenshots.SetResolution(w, h)` (through `PlayModeWindow.SetCustomRenderingResolution`) switches it, e.g. to 1080×1920 portrait; set it back to 1280×720 afterwards. Still ask the owner to check real devices.
+  - `capture game_view` scales the image to the window size (a portrait frame comes out squashed into 1280×720). For full-resolution images use `UnityEngine.ScreenCapture.CaptureScreenshot(path)` in an eval (written at the end of the frame), or `StoreScreenshots.CaptureAfter(seconds, path)`.
 - **Without the CLI:** while the Editor is open, batchmode builds and tests fail ("project already open"). Ask the owner to close Unity, or have them use the Unity menu.
 - **Checking that code compiles without the Editor:** run `python Tools/dev.py compile`.
   - It builds a copy of Unity's generated `BlockBuddies.csproj` (git-ignored, so it must exist) with all of `Assets/Scripts`, `Assets/Editor` and `Assets/Tests`, using `dotnet`.
@@ -234,4 +239,10 @@ EventSystem               InputSystemUIInputModule.AssignDefaultActions()
   - **Preview before applying:** `unity command script eval "IconGenerator.RenderPreview(@\"<png>\"); return 1;"` draws a sheet with circle, squircle and rounded-square shapes, plus a phone-size copy, on dark and light backgrounds.
   - **Apply** with `IconGenerator.GenerateAndApply()` or the menu.
   - Launchers cache icons. If a phone still shows the old one after an update, uninstall and reinstall the app (this erases scores) or restart the launcher.
+- **Store graphics:** `StoreGraphics.Generate()` (menu **Block Buddies → Generate Store Graphics**, or `unity command script eval "StoreGraphics.Generate(); return 1;"` with the Editor open; it needs the GPU to read the font atlas). It writes `StoreListing/icon-512.png` (512×512 RGBA, full-bleed square: Play adds the rounded mask, drawn by `IconGenerator.PlayStoreIcon` at 2× scale so it's sharp) and `StoreListing/feature-graphic.png` (1024×500, 24-bit RGB with **no alpha**, which Play requires). The feature graphic matches the title screen: rainbow `UiFactory.Rainbow`-order letters in the bold built-in font with the dark purple outline, the tagline, and a stack of happy buddies. `IconGenerator` draws through `P()` (its `scale`), so a change to the icon updates both; at scale 1 the launcher icon stays byte-identical.
+- **Store screenshots** (phone ones in `StoreListing/phone-*.png`, 1080×1920): enter Play Mode at the target size, start a game with `GameController.Play()`, and play real moves with `StoreScreenshots.Autoplay` / `ClearLines` / `Hold`. Lessons:
+  - **Never show a player name:** the title greeting ("Hi, <name>!") and the start popup ("Go, <name>!") use it. Set the title's `titleGreeting` text to "Hi there!" on screen only (don't touch PlayerPrefs), and wait ~1.5 s after starting a game. Game Over messages always contain the name: don't use that screen.
+  - **Gravity keeps running between CLI commands** and drops pieces into towers. Keep `EditorApplication.isPaused = true` while placing pieces.
+  - **Unpause a moment before the move you want to capture:** the first frame after a pause gets the whole paused time as `unscaledDeltaTime`, so animations jump ahead. Capture a line clear ~0.25–0.3 s after the drop.
+  - **Don't let a scripted game reach Game Over:** it submits a score to the Editor's own high score list. Stop Play Mode instead (that submits nothing).
 - **Rename the app or change the package id:** the constants at the top of `AndroidBuild.cs`. A new package id installs as a separate app, so the old scores won't carry over.

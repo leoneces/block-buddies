@@ -99,7 +99,10 @@ namespace BlockBuddies.Game
 
         public static Sprite PlainBlock(Color c) => Cached("plain" + ColorUtility.ToHtmlStringRGBA(c), () => MakeBlockTexture(c, Face.None));
 
-        /// <summary>Readable block texture for the app icon (join: Board.Up/Right/Down/Left bits).</summary>
+        /// <summary>Readable block texture for the app icon and store graphics (join: Board.Up/Right/Down/Left bits).</summary>
+        public static Texture2D BlockTexture(PieceType t, int size, Face face, int join) =>
+            MakeBlockTexture(PieceColor(t), face, size, true, join).texture;
+
         public static Texture2D BlockTexture(PieceType t, int size = 64, bool face = true, int join = 0)
         {
             var s = MakeBlockTexture(PieceColor(t), face ? Face.Smile : Face.None, size, true, join);

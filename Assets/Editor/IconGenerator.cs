@@ -21,9 +21,13 @@ using UnityEngine;
 /// </summary>
 public static class IconGenerator
 {
-    const int Size = 432;            // adaptive layer size (108dp at xxxhdpi)
-    const int VisibleSize = 288;     // the 72dp a launcher actually shows
-    const int Cell = 42;             // block size in the foreground (Cup + falling Star = 5 cells tall, inside the safe zone)
+    // Drawing scale: 1 for the app icon layers; StoreGraphics draws at 2 for a sharp 512 px Play Store icon.
+    // Every pixel measurement below goes through P() so the result is the same picture at any scale.
+    static float scale = 1f;
+    static int P(float v) => Mathf.RoundToInt(v * scale);
+    static int Size => P(432);        // adaptive layer size (108dp at xxxhdpi)
+    static int VisibleSize => P(288); // the 72dp a launcher actually shows
+    static int Cell => P(42);         // block size in the foreground (Cup + falling Star = 5 cells tall, inside the safe zone)
 
     public const string BackgroundPath = "Assets/Art/IconBackground.png";
     public const string ForegroundPath = "Assets/Art/IconForeground.png";
@@ -118,10 +122,10 @@ public static class IconGenerator
             px[y * Size + x] = c;
         }
         // Sparkles in the gaps around the stack, all inside the visible area.
-        Sparkle(px, 98, 318, 20);
-        Sparkle(px, 338, 300, 14);
-        Sparkle(px, 334, 120, 18);
-        Sparkle(px, 100, 132, 11);
+        Sparkle(px, P(98), P(318), P(20));
+        Sparkle(px, P(338), P(300), P(14));
+        Sparkle(px, P(334), P(120), P(18));
+        Sparkle(px, P(100), P(132), P(11));
         return ToTexture(px);
     }
 
@@ -133,10 +137,10 @@ public static class IconGenerator
     static Texture2D Foreground()
     {
         var px = new Color[Size * Size];
-        const int lift = 16;
+        int lift = P(16);
         float gridW = Cell * 3, gridH = Cell * 5 + lift; // Cup: rows 0-1, Star: rows 2-4 (lifted)
         int ox = Mathf.RoundToInt(Size / 2f - gridW / 2f);
-        int oy = Mathf.RoundToInt(Size / 2f - (gridH + 30) / 2f); // + room for the streaks above
+        int oy = Mathf.RoundToInt(Size / 2f - (gridH + P(30)) / 2f); // + room for the streaks above
 
         var cup = new List<BlockBuddies.Core.Cell> { new BlockBuddies.Core.Cell(0, 0), new BlockBuddies.Core.Cell(1, 0), new BlockBuddies.Core.Cell(2, 0), new BlockBuddies.Core.Cell(0, 1), new BlockBuddies.Core.Cell(2, 1) };
         var star = new List<BlockBuddies.Core.Cell> { new BlockBuddies.Core.Cell(1, 2), new BlockBuddies.Core.Cell(0, 3), new BlockBuddies.Core.Cell(1, 3), new BlockBuddies.Core.Cell(2, 3), new BlockBuddies.Core.Cell(1, 4) };
@@ -153,17 +157,17 @@ public static class IconGenerator
         // Soft shadow under the whole stack.
         var shadow = new float[Size * Size];
         foreach (var b in blocks)
-            FillRoundedRect(shadow, ox + b.cx * Cell + 3, oy + b.cy * Cell + b.dy - 9, Cell - 6, Cell - 6, 12);
-        BoxBlur(shadow, 7);
-        BoxBlur(shadow, 7);
+            FillRoundedRect(shadow, ox + b.cx * Cell + P(3), oy + b.cy * Cell + b.dy - P(9), Cell - P(6), Cell - P(6), 12 * scale);
+        BoxBlur(shadow, P(7));
+        BoxBlur(shadow, P(7));
         for (int i = 0; i < px.Length; i++)
             px[i] = new Color(0.18f, 0.08f, 0.35f, shadow[i] * 0.35f);
 
         // Motion streaks above the falling block.
         int fx = ox + Cell + Cell / 2, fy = oy + 5 * Cell + lift; // above the Star's top arm
-        Streak(px, fx - 14, fy + 8, 16);
-        Streak(px, fx + 1, fy + 10, 24);
-        Streak(px, fx + 16, fy + 8, 14);
+        Streak(px, fx - P(14), fy + P(8), P(16));
+        Streak(px, fx + P(1), fy + P(10), P(24));
+        Streak(px, fx + P(16), fy + P(8), P(14));
 
         foreach (var b in blocks)
         {
@@ -204,7 +208,9 @@ public static class IconGenerator
         return ToTexture(px, outSize);
     }
 
-    static Texture2D ToTexture(Color[] px, int size = Size)
+    static Texture2D ToTexture(Color[] px) => ToTexture(px, Size);
+
+    static Texture2D ToTexture(Color[] px, int size)
     {
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
         tex.SetPixels(px);
@@ -274,9 +280,9 @@ public static class IconGenerator
     /// <summary>White vertical rounded line (motion streak), fading towards the top.</summary>
     static void Streak(Color[] px, int cx, int bottom, int length)
     {
-        const float w = 4.5f;
-        for (int y = bottom - 4; y < bottom + length + 4; y++)
-        for (int x = cx - 8; x <= cx + 8; x++)
+        float w = 4.5f * scale;
+        for (int y = bottom - P(4); y < bottom + length + P(4); y++)
+        for (int x = cx - P(8); x <= cx + P(8); x++)
         {
             if (x < 0 || y < 0 || x >= Size || y >= Size) continue;
             float cy = Mathf.Clamp(y, bottom, bottom + length);
@@ -298,6 +304,30 @@ public static class IconGenerator
             float star = Mathf.Pow(dx, 0.5f) + Mathf.Pow(dy, 0.5f);
             float a = Mathf.Clamp01((1f - star) * 3f) * 0.9f;
             px[y * Size + x] = Over(px[y * Size + x], new Color(1, 1, 1, a));
+        }
+    }
+
+    // ---------------- Play Store icon ----------------
+
+    /// <summary>
+    /// The launcher icon as one full-bleed square for the Play Store listing (512 px there). Drawn at twice the
+    /// layer resolution so it stays sharp; no rounded corners or shadow, because Play adds its own mask.
+    /// </summary>
+    public static Texture2D PlayStoreIcon(int outSize = 512)
+    {
+        scale = 2f;
+        try
+        {
+            var bg = Background();
+            var fg = Foreground();
+            var full = Composite(bg, fg);
+            var icon = MaskedVisible(full, outSize, cornerRadius: 0f);
+            foreach (var t in new[] { bg, fg, full }) Object.DestroyImmediate(t);
+            return icon;
+        }
+        finally
+        {
+            scale = 1f;
         }
     }
 
