@@ -17,6 +17,8 @@ This game is, and must always stay:
 
 The game shows this promise on its title screen: *"No ads, ever. This game never collects any data."*
 
+The full [privacy policy](https://leoneces.github.io/block-buddies/privacy/) says the same in detail (source: [`docs/privacy/index.html`](docs/privacy/index.html)).
+
 These promises are enforced by the build itself, not only by good intentions:
 
 - `Assets/Editor/AndroidPrivacy.cs` removes the internet, network and advertising-ID permissions from every APK. It also turns off backups and forces the app onto internal storage only.
