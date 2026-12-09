@@ -26,8 +26,8 @@ public static class AndroidBuild
     const string ProductName = "Block Buddies";
     // Permanent once published on Google Play (a new id is a different app). Chosen by the owner, Dec 2026.
     const string PackageId = "io.github.leoneces.blockbuddies";
-    const string Version = "0.1.0";
-    const int VersionCode = 1;
+    const string Version = "0.1.1";
+    const int VersionCode = 2;
     // Pinned instead of "Auto" (newest installed SDK), so an SDK update can't change behavior untested.
     // Google Play needs 36+ for new apps and updates (since Aug 2026). Raise it when Play requires it.
     const int TargetSdk = 36;
@@ -52,7 +52,10 @@ public static class AndroidBuild
         PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)TargetSdk;
 
         PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
-        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+        // 64-bit (required by Play) plus 32-bit ARM, for older or low-end tablets running a 32-bit Android
+        // (owner's request, Dec 2026: some family devices aren't ARM64). Play delivers only the matching
+        // libraries to each device; the sideload APK carries both and is bigger.
+        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARMv7 | AndroidArchitecture.ARM64;
 
         // Rotate freely: tablet in landscape, phones in portrait.
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
