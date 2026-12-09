@@ -112,3 +112,7 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Signing keys: never commit them (the upload keystore lives outside the project)
+*.jks
+*.keystore
