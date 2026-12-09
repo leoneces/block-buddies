@@ -315,7 +315,9 @@ namespace BlockBuddies.UI
             PlaceStat(levelLabel, levelValue, -colW / 2, labelY, valueY, colW, h, small);
             PlaceStat(linesLabel, linesValue, colW / 2, labelY, valueY, colW, h, small);
 
-            SetChild(newBestBadge, 0, h / 2 + small * 0.4f, Mathf.Min(w * 0.9f, 240), small * 1.6f);
+            // Over the "SCORE" label, inside the panel: this panel touches the top of the screen in portrait,
+            // so a badge on its top edge (as in the landscape layout) was cut off.
+            SetChild(newBestBadge, 0, h * 0.37f, Mathf.Min(w * 0.9f, 240), small * 1.6f);
             newBestText.fontSize = small;
         }
 
